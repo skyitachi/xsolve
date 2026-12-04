@@ -1,0 +1,22 @@
+backend/app.js
+  h_5a1c62fd74efa2 119,201-230
+backend/controllers/turnController.js
+  h_5a1c62fd74efa2 59-60,98,335-342
+backend/mcp-tools.js
+  h_5a1c62fd74efa2 9,211,214-224,228
+backend/session.js
+  h_5a1c62fd74efa2 208,322,461
+backend/vision.js
+  h_5a1c62fd74efa2 347-531
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e89945b54673a32e463e7426ed0ea29b5aeb99cb",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
