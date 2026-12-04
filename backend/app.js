@@ -117,6 +117,7 @@ import {
 } from './middleware/auth.js';
 import { getStartupLogs } from './startup-logs.js';
 import { uploadDocumentFile, supportsDocumentInput } from './vision.js';
+import { rememberFile } from './recent-files.js';
 import {
   requestContextMiddleware,
   errorMiddleware,
@@ -238,6 +239,8 @@ export function createApp() {
 
       const p = purpose === 'text_recognition' ? 'text_recognition' : 'rich_layout_recognition';
       const result = await uploadDocumentFile(base64, filename, p);
+      // 记下文件元信息：识别时用来判断「大文件只解析出极少量文本」这类解析不全的情况
+      rememberFile(result.file_id, { bytes: result.bytes, filename, purpose: p });
       res.json({ ok: true, ...result });
     } catch (e) {
       console.error('[files] upload error:', e.message);

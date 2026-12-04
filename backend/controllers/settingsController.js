@@ -2,7 +2,8 @@
 import { getEffectiveSettings, applySettings, testConnection } from '../settings.js';
 import { getChatApiConfig, getJudgeApiConfig, isOfficialAnthropic } from '../api-config.js';
 import { getVisionApiConfig, resolveApiFormat } from '../vision.js';
-import { SPLIT_MAX_TOKENS_MIN, SPLIT_MAX_TOKENS_MAX, SPLIT_MAX_TOKENS_DEFAULT } from '../config.js';
+import { SPLIT_MAX_TOKENS_MIN, SPLIT_MAX_TOKENS_MAX, SPLIT_MAX_TOKENS_DEFAULT,
+  VISION_DOC_MAX_TOKENS_MIN, VISION_DOC_MAX_TOKENS_MAX, VISION_DOC_MAX_TOKENS_DEFAULT } from '../config.js';
 
 // GET /api/settings — 当前有效配置（API Key 已脱敏）
 export function getSettings(_req, res) {
@@ -16,7 +17,7 @@ export function updateSettings(req, res) {
     chatApiKey, chatBaseUrl, chatModel,
     visionApiKey, visionBaseUrl, visionModel,
     judgeApiKey, judgeBaseUrl, judgeModel,
-    splitMaxTokens,
+    splitMaxTokens, visionDocMaxTokens,
   } = req.body || {};
 
   // 基本校验：所有 Base URL 字段
@@ -51,12 +52,30 @@ export function updateSettings(req, res) {
     }
   }
 
+  // 文档识别输出上限：同一套整数校验（太小会截断整份试卷，只能出前几题）
+  let visionDocVal;
+  if (visionDocMaxTokens !== undefined) {
+    const raw = String(visionDocMaxTokens).trim();
+    if (raw !== '') {
+      const n = Number(raw);
+      if (!Number.isInteger(n) || n < VISION_DOC_MAX_TOKENS_MIN || n > VISION_DOC_MAX_TOKENS_MAX) {
+        return res.status(400).json({
+          error: `文档识别输出上限需为 ${VISION_DOC_MAX_TOKENS_MIN}~${VISION_DOC_MAX_TOKENS_MAX} 之间的整数（默认 ${VISION_DOC_MAX_TOKENS_DEFAULT}）`,
+        });
+      }
+      visionDocVal = n;
+    } else {
+      visionDocVal = '';
+    }
+  }
+
   const effective = applySettings({
     commonApiKey, commonBaseUrl,
     chatApiKey, chatBaseUrl, chatModel,
     visionApiKey, visionBaseUrl, visionModel,
     judgeApiKey, judgeBaseUrl, judgeModel,
     splitMaxTokens: splitVal,
+    visionDocMaxTokens: visionDocVal,
   });
   res.json({ ok: true, message: '配置已保存', settings: effective });
 }

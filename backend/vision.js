@@ -3,7 +3,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { VISION_SUBAGENT_PROMPT, VISION_TIMEOUT_MS, VISION_MAX_TOKENS } from './config.js';
+import { VISION_SUBAGENT_PROMPT, VISION_DOCUMENT_PROMPT, VISION_TIMEOUT_MS, VISION_MAX_TOKENS,
+  VISION_DOC_MAX_TOKENS_FALLBACK, getVisionDocMaxTokens } from './config.js';
 import {
   logger,
   withGenAiSpan,
@@ -509,7 +510,7 @@ async function uploadDocumentFileCore(base64Data, filename, purpose = 'rich_layo
   const fileId = j.id;
   if (!fileId) throw new Error('文档上传未返回 file_id：' + text.slice(0, 300));
   console.log(`[files] parsed file_id=${fileId} bytes=${j.bytes}`);
-  return { file_id: fileId, filename: j.filename || filename, purpose: j.purpose || purpose, media_type: mediaType };
+  return { file_id: fileId, filename: j.filename || filename, purpose: j.purpose || purpose, media_type: mediaType, bytes: j.bytes || buf.length };
 }
 
 /**
@@ -531,7 +532,7 @@ export async function runVisionDocument(fileId, emit, customPrompt, opts = {}) {
       system: genAiSystem(baseUrl),
       operation: 'chat',
       model,
-      maxTokens: VISION_MAX_TOKENS,
+      maxTokens: getVisionDocMaxTokens(),
       url: apiFormat === 'anthropic' ? `${baseUrl}/v1/messages` : `${baseUrl}/v1/chat/completions`,
       timeoutMs: VISION_TIMEOUT_MS,
       tag: 'recognize-document',
@@ -559,10 +560,16 @@ async function runVisionDocumentCore(fileId, emit, customPrompt, diag) {
   const model = resolveVisionModel(apiFormat, baseUrl);
   if (!model) throw new Error('未指定视觉模型，请设置 VISION_MODEL 或 CLAUDE_MODEL。');
 
-  const sysPrompt = customPrompt || VISION_SUBAGENT_PROMPT;
+  // 文档是「整份试卷（多题）」，必须用全文逐题转录 prompt。
+  // 单图 prompt 的输出格式只有一个 TOPIC/TEXT 字段，结构上装不下多题 ——
+  // 直接复用它时模型只能挑一道题塞进去（真实故障：15 题的随堂测试卷只认出第 14 题，
+  // 下游拆题 subagent 拿到 121 字符自然只拆出 1 道）。
+  const sysPrompt = customPrompt || VISION_DOCUMENT_PROMPT;
   const userPrompt = customPrompt
     ? '请按指定格式输出识别结果。'
-    : '请识别这份文档中的小学数学题，按指定格式输出。';
+    : '请把这份试卷的全部题目逐题完整转录出来，按指定格式输出。一道题都不能漏。';
+  // 输出上限独立于单图识别（2048 装不下整份试卷），且惰性读取以便管理页调整。
+  const maxTokens = getVisionDocMaxTokens();
 
   if (emit) emit('ui_event', { type: 'vision_subagent_started', model, format: apiFormat, file: fileId });
   const t0 = Date.now();
@@ -579,7 +586,7 @@ async function runVisionDocumentCore(fileId, emit, customPrompt, diag) {
       'anthropic-beta': 'files-api-2025-04-14',
     };
     payload = {
-      model, max_tokens: VISION_MAX_TOKENS, system: sysPrompt,
+      model, max_tokens: maxTokens, system: sysPrompt,
       messages: [{
         role: 'user',
         content: [
@@ -596,7 +603,7 @@ async function runVisionDocumentCore(fileId, emit, customPrompt, diag) {
     headers = { 'content-type': 'application/json', 'authorization': `Bearer ${apiKey}` };
     const promptText = sysPrompt + '\n\n' + userPrompt;
     payload = {
-      model, max_tokens: VISION_MAX_TOKENS,
+      model, max_tokens: maxTokens,
       messages: [{
         role: 'user',
         content: [
@@ -607,17 +614,23 @@ async function runVisionDocumentCore(fileId, emit, customPrompt, diag) {
     };
   }
 
-  console.log(`[vision] POST ${url} model=${model} format=${apiFormat} file=${fileId}`);
+  console.log(`[vision] POST ${url} model=${model} format=${apiFormat} file=${fileId} max_tokens=${maxTokens}`);
 
   // 关闭推理的补充参数（OpenAI 网关常见 thinking / reasoning_effort 两种写法）。
-  // 端点不认时回退普通请求，别因为一个优化参数把功能弄挂。
+  // 文档转录是机械抄写，没有推理必要；开推理只会把输出额度烧在 reasoning 上
+  // （NAS 实测：2048 全给 reasoning、正文空、白等 12s 再重试）。
+  // 因此文档路径**默认关**，显式 VISION_DISABLE_REASONING=false 才打开。
+  const forceNoReasoning = String(process.env.VISION_DISABLE_REASONING ?? 'true').toLowerCase() !== 'false';
   const noReasoning = { thinking: { type: 'disabled' }, reasoning_effort: 'none' };
+  const baseExtra = forceNoReasoning ? noReasoning : null;
 
-  async function postOnce(extra) {
+  async function postOnce(extra, msgs) {
     const ac = new AbortController();
     const to = setTimeout(() => ac.abort(), timeoutMs);
     try {
-      const body2 = extra ? { ...payload, ...extra } : payload;
+      let body2 = payload;
+      if (msgs) body2 = { ...body2, messages: msgs };
+      if (extra) body2 = { ...body2, ...extra };
       const r = await fetch(url, { method: 'POST', headers: injectTraceHeaders(headers), body: JSON.stringify(body2), signal: ac.signal });
       const txt = await r.text();
       if (diag) diag.httpStatus = r.status;
@@ -668,26 +681,42 @@ async function runVisionDocumentCore(fileId, emit, customPrompt, diag) {
 
   let first;
   try {
-    first = await postOnce(null);
+    first = await postOnce(baseExtra);
   } catch (e) {
     throw e;
   }
   if (!first.resp.ok) {
     let detail = first.body.slice(0, 1500);
     try { const jj = JSON.parse(first.body); detail = jj.error?.message || jj.message || detail; } catch { /* ignore */ }
-    console.error('[vision] document HTTP', first.resp.status, detail.slice(0, 300));
-    throw new Error(`视觉 API HTTP ${first.resp.status}: ${detail}`);
+    // 「配置值合法但目标模型吃不下」：deepseek-chat 这类模型输出上限只有 8k，
+    // 传 16384 会被 400 拒绝。降档重试一次，别让整份试卷识别报废。
+    const tooLarge = first.resp.status === 400
+      && maxTokens > VISION_DOC_MAX_TOKENS_FALLBACK
+      && /max[_\s-]?tokens|max[_\s-]?output|too large|exceed|maximum/i.test(detail);
+    if (tooLarge) {
+      console.warn(`[vision] 模型 ${model} 不接受 max_tokens=${maxTokens}（${detail.slice(0, 120)}），自动降到 ${VISION_DOC_MAX_TOKENS_FALLBACK} 重试`);
+      payload = { ...payload, max_tokens: VISION_DOC_MAX_TOKENS_FALLBACK };
+      first = await postOnce(baseExtra);
+      if (!first.resp.ok) {
+        detail = first.body.slice(0, 1500);
+        try { const jj = JSON.parse(first.body); detail = jj.error?.message || jj.message || detail; } catch { /* ignore */ }
+      }
+    }
+    if (!first.resp.ok) {
+      console.error('[vision] document HTTP', first.resp.status, detail.slice(0, 300));
+      throw new Error(`视觉 API HTTP ${first.resp.status}: ${detail}`);
+    }
   }
 
   let out = extract(first.body);
 
-  // 失败模式：推理模型把 max_tokens 全花在 reasoning 上，content 返回空串
-  // （指纹：finish_reason=length、reasoning_content 很长、content 为空）。
-  // 自动关推理重试一次 —— 与 runVisionHttp 行为对齐。
+  // 兜底失败模式：模型不认 thinking:disabled 时，推理仍会吃掉全部额度，
+  // content 返回空串（指纹：finish_reason=length、reasoning_content 很长、content 为空）。
+  // 这时再重试一次关推理 —— 与 runVisionHttp 行为对齐。
   const looksLikeReasoningStarved =
     !out.text && out.parsed && out.finishReason === 'length' && out.reasoningChars > 0;
 
-  if (!out.text && looksLikeReasoningStarved) {
+  if (!out.text && looksLikeReasoningStarved && !baseExtra) {
     console.warn('[vision] document content 为空且推理占满额度，关闭 reasoning 重试…');
     try {
       const retry = await postOnce(noReasoning);
@@ -702,16 +731,128 @@ async function runVisionDocumentCore(fileId, emit, customPrompt, diag) {
     }
   }
 
-  const text = out.text;
+  // 长度截断续写：试卷长、max_tokens 不够时会在半道断掉。
+  // 断掉的结果「看起来是成功的」（前几题完整），静默当成全部是最坏的失败模式 ——
+  // 所以按 finish_reason=length 续写，最多 3 轮，把剩余题目接回来。
+  let fullText = out.text;
+  let continuations = 0;
+  const MAX_CONTINUATIONS = 3;
+  while (fullText && out.finishReason === 'length' && continuations < MAX_CONTINUATIONS) {
+    continuations++;
+    console.warn(`[vision] document 被长度截断（续写第 ${continuations} 轮），已转录 ${fullText.length} 字符`);
+    const msgs = [
+      ...payload.messages,
+      { role: 'assistant', content: fullText },
+      { role: 'user', content: '继续：从上一道题之后接着转录剩下的题目，不要重复已经输出过的内容，格式与前文一致。' },
+    ];
+    let next;
+    try {
+      next = await postOnce(baseExtra, msgs);
+    } catch (e) {
+      console.error('[vision] document 续写失败:', e.message);
+      break;
+    }
+    if (!next.resp.ok) {
+      console.error('[vision] document 续写被拒: HTTP', next.resp.status, next.body.slice(0, 200));
+      break;
+    }
+    const out2 = extract(next.body);
+    if (!out2.text) { console.error('[vision] document 续写返回空文本，停止'); break; }
+    fullText = fullText.replace(/\s+$/, '') + '\n\n' + out2.text.trim();
+    out = out2;
+  }
+  if (diag) diag.continuations = continuations;
+
+  // 缺号补录：模型转录长卷时可能跳过中间某几题（实测 40 题漏 4 道），
+  // 而漏掉的题在结果里毫无痕迹 —— 学生以为出全了，做题时才发现少了。
+  // 这里按题号找缺号再补录一次；分大题各自编号（题号重复）时判断不了，直接跳过。
+  const numbers = extractProblemNumbers(fullText);
+  const missing = missingProblemNumbers(numbers);
+  if (missing.length && missing.length <= 12) {
+    console.warn(`[vision] 转录漏题（缺 ${missing.join('、')}），追加补录…`);
+    const msgs = [
+      ...payload.messages,
+      { role: 'assistant', content: fullText },
+      { role: 'user', content: `你刚才漏掉了第 ${missing.join('、')} 题。请只输出这几道题的块，格式与前文完全一致，不要重复其它题，不要任何解释。` },
+    ];
+    try {
+      const r = await postOnce(baseExtra, msgs);
+      if (r.resp.ok) {
+        const o3 = extract(r.body);
+        if (o3.text) {
+          fullText = fullText.replace(/\s+$/, '') + '\n\n' + o3.text.trim();
+          const left = missingProblemNumbers(extractProblemNumbers(fullText));
+          console.log(`[vision] 补录完成，剩余缺号 ${left.length ? left.join('、') : '无'}`);
+        }
+      } else {
+        console.error('[vision] 补录被拒: HTTP', r.resp.status, r.body.slice(0, 200));
+      }
+    } catch (e) {
+      console.error('[vision] 补录失败:', e.message);
+    }
+  }
+
+  const text = fullText;
   if (!text) {
     const hint = looksLikeReasoningStarved
       ? '\n诊断：模型的推理内容占满了 max_tokens，导致正文为空。已自动尝试关闭 reasoning 仍失败。'
       : '';
     throw new Error(`视觉模型没有返回文本内容（model=${model}, file=${fileId}）${hint}`);
   }
-  console.log(`[vision] document recognized ${text.length} chars in ${Date.now() - t0}ms via ${model}`);
-  if (emit) emit('ui_event', { type: 'vision_subagent_done', length: text.length, elapsed_ms: Date.now() - t0 });
+  const docProblems = countTranscribedProblems(text);
+  console.log(`[vision] document recognized ${text.length} chars / ${docProblems} 题 in ${Date.now() - t0}ms via ${model}`
+    + (continuations ? `（含 ${continuations} 轮续写）` : ''));
+  if (emit) {
+    emit('ui_event', {
+      type: 'vision_subagent_done', length: text.length, problems: docProblems,
+      elapsed_ms: Date.now() - t0,
+    });
+  }
   return text;
+}
+
+/**
+ * 数一下文档转录结果里有几个题目块（【题目 N】/【题 N】/第 N 题）。
+ * 只用于诊断：识别出的题数是否与试卷实际题数对得上。
+ */
+export function countTranscribedProblems(text) {
+  const nums = extractProblemNumbers(text);
+  if (nums.length) return nums.length;
+  const s = String(text || '');
+  return (s.match(/(?:^|\n)\s*(?:第\s*)?\d{1,3}\s*[.、．]/g) || []).length;
+}
+
+/** 提取转录结果里的题号序列（按出现顺序，可能重复） */
+export function extractProblemNumbers(text) {
+  const s = String(text || '');
+  let nums = [...s.matchAll(/【题目\s*(\d{1,3})】/g)].map((m) => Number(m[1]));
+  if (nums.length) return nums;
+  nums = [...s.matchAll(/【题\s*(\d{1,3})】/g)].map((m) => Number(m[1]));
+  if (nums.length) return nums;
+  // 兜底：单图格式的「TEXT: 12. 题面」（真实故障现场就是这种形态），再退到行首「12.」
+  const out = [];
+  for (const m of s.matchAll(/(?:^|\n)\s*(?:TEXT|题面)\s*[:：]\s*(?:第\s*)?(\d{1,3})\s*[.、．]/g)) out.push(Number(m[1]));
+  if (out.length) return out;
+  for (const m of s.matchAll(/(?:^|\n)\s*(?:第\s*)?(\d{1,3})\s*[.、．]\s/g)) out.push(Number(m[1]));
+  return out;
+}
+
+/**
+ * 找出 1..max 之间缺失的题号。
+ * 题号重复 = 分大题各自编号（一、填空 1-6 / 二、选择 1-5），无法判断，返回空数组跳过补录。
+ */
+export function missingProblemNumbers(nums) {
+  const list = Array.isArray(nums) ? nums.filter((n) => Number.isFinite(n) && n > 0) : [];
+  if (list.length < 2) return [];
+  const uniq = [...new Set(list)];
+  if (uniq.length !== list.length) return [];      // 有重复编号 → 不做缺号推断
+  uniq.sort((a, b) => a - b);
+  const max = uniq[uniq.length - 1];
+  if (max > 200) return [];                        // 题号异常大（如年份/页码误匹配）→ 放弃推断
+  const set = new Set(uniq);
+  const missing = [];
+  for (let i = 1; i <= max; i++) if (!set.has(i)) missing.push(i);
+  return missing;
 }
 
 // ==========================================================================

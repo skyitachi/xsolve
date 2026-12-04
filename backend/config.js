@@ -293,6 +293,45 @@ FIGURE_DESC: <若 HAS_FIGURE 为 true，用一句话描述图形；否则留空>
 UNCLEAR: <哪部分看不清>
 `;
 
+// 文档（PDF/Word/PPT）专用的**全文转录** prompt。
+// 上面的 VISION_SUBAGENT_PROMPT 是给「一张图 = 一道题」用的，输出格式只有一个 TEXT 字段，
+// 结构上装不下多题试卷 —— 直接拿去识别试卷时，模型只能挑一道题塞进 TEXT（真实故障：
+// 15 题的《四年级第二次随堂测试卷》只识别出第 14 题）。文档必须走这套逐题块格式，
+// 转录完整后再交给拆题 subagent 结构化。
+export const VISION_DOCUMENT_PROMPT = `你是一个专门做"试卷全文转录"的子代理（subagent）。你会收到一份完整的小学数学试卷（可能有多页、十几道题）。
+
+任务：按页码顺序，把试卷里的**每一道题**完整转录出来。禁止只输出其中一道题，禁止总结、概括、合并、跳读。
+
+对每一道题，输出一个块：
+【题目 N】
+主题: <主题分类，例如 大数的读写 / 单位换算 / 行程 / 几何-三角形 / 分数应用>
+题面: <完整题面，保留题号、数字、单位、标点、括号、空格；数学表达式用 LaTeX $...$ 包裹>
+配图: <有几何图/示意图/数轴/表格就一句话描述，没有写「无」>
+N 用试卷上的原始题号，不要自己重新编号。
+
+严格规则：
+- 题目有几道就输出几道，一道都不能漏；按原始顺序输出。
+- 试卷的小标题（如「一、填空题（每题 3 分）」）单独一行输出：# 小标题: 一、填空题（每题 3 分）
+- 不要解题、不要给答案、不要做任何分析。
+- 禁止输出任何思考过程、推理过程，不要使用 <thinking>、 thinking 标签或「让我分析」之类前缀。
+- 如果某处确实模糊无法辨认，照抄能看清的部分并在该题块末尾加「〔模糊〕」，不要因此跳过整道题。
+- 输出被长度限制截断时，会在下一轮要求你「继续」，届时从下一道未输出的题接着写，不要重复。`;
+
+// 文档全文转录的输出上限（默认 16k）。比单图识别（2048）大得多：
+// 一份 20 题的试卷转录要 3000~8000 tokens，给小了会在中途截断 → 只拿到前几题。
+// 与 SPLIT_MAX_TOKENS 同理，这是运行时配置项，必须惰性读取（config 顶层求值早于 initSettings）。
+export const VISION_DOC_MAX_TOKENS_DEFAULT = 16384;
+export const VISION_DOC_MAX_TOKENS_MIN = 1024;
+export const VISION_DOC_MAX_TOKENS_MAX = 262144;
+// 模型拒绝该上限时的降档值（deepseek-chat 这类输出上限只有 8k）
+export const VISION_DOC_MAX_TOKENS_FALLBACK = 8192;
+
+export function getVisionDocMaxTokens() {
+  const n = parseInt(process.env.VISION_DOC_MAX_TOKENS || '', 10);
+  if (!Number.isFinite(n) || n <= 0) return VISION_DOC_MAX_TOKENS_DEFAULT;
+  return Math.min(Math.max(n, VISION_DOC_MAX_TOKENS_MIN), VISION_DOC_MAX_TOKENS_MAX);
+}
+
 export const SCRATCH_VISION_PROMPT = `你是一位小学数学老师助手。这张图片是小学生在草稿纸上手写的数学演算内容（白底黑字/黑底白字的笔迹）。
 
 任务：

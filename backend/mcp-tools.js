@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { getAllProblems, getProblem, insertProblem, updateProblemFigure, updateChatSession, recordAttempt, insertMemoryFact, getMemoryFacts, getTopicMastery, getAttemptsByTopic, getRecentAttempts, getStudentProfile } from './db.js';
-import { runVisionHttp, runVisionDocument, runSplitProblems } from './vision.js';
+import { runVisionHttp, runVisionDocument, runSplitProblems, countTranscribedProblems } from './vision.js';
+import { getFileInfo } from './recent-files.js';
 import { SCRATCH_VISION_PROMPT } from './config.js';
 import { formatScratchForPrompt, parseScratchResult } from './scratch.js';
 import { compareAnswer, safeCalc, mcpOk, mcpErr } from './utils.js';
@@ -260,6 +261,18 @@ export function buildTutorMcp(session) {
             const t0 = Date.now();
             try {
               const text = await runVisionDocument(session.lastFileId, session.emit.bind(session), undefined, { parentSpan: llmParent() });
+              const docProblems = countTranscribedProblems(text);
+              const fileInfo = getFileInfo(session.lastFileId);
+              // 诊断：文件不小但转录文本极少 → 解析很可能没覆盖全部页面（扫描件/异常 PDF）。
+              // 这时无论 prompt 怎么写都只能得到一两道题，必须明确告诉用户换个方式传，
+              // 否则表现成「明明一整份卷子只识别出一道题」且无从排查。
+              const looksUnderParsed =
+                docProblems <= 1 &&
+                (text.length < 400 || (fileInfo?.bytes || 0) > 300 * 1024);
+              const parseHint = looksUnderParsed
+                ? `注意：这份文档（${fileInfo?.filename || '未知文件'}${fileInfo?.bytes ? `，${Math.round(fileInfo.bytes / 1024)} KB` : ''}）只解析出 ${text.length} 个字符、${docProblems} 道题。如果卷子里还有其它题，说明文件解析没有覆盖全部页面（扫描件/图片型 PDF 常见），请分页或截图后逐页上传。`
+                : '';
+              if (parseHint) console.warn('[recognize] 疑似解析不全:', parseHint);
               // 多 agent 批量出题：识别全文拿到后，自动交给拆题 subagent 拆成题目数组，
               // 逐题 push 进 proposedProblems，再一次性 emit 批量事件（不赌主代理逐题调工具）。
               try {
@@ -278,22 +291,30 @@ export function buildTutorMcp(session) {
                 session.batchProposed = true;  // 置位防重闸门，阻断主代理后续逐题 propose_problem 刷屏
                 return mcpOk({
                   recognized: text,
+                  doc_chars: text.length,
+                  doc_problems: docProblems,
                   split_count: built.length,
                   elapsed_ms: Date.now() - t0,
                   source: 'document',
                   model: visionModelDisplay(),
+                  ...(parseHint ? { warning: parseHint } : {}),
                   note: `已识别并拆分出 ${built.length} 道题，已提交批量确认列表，等待学生勾选确认。`
+                    + (parseHint ? ' ' + parseHint : '')
                 });
               } catch (splitErr) {
                 // 拆题失败不应让整次识别失败：降级为返回全文，让主代理走旧的逐题 propose_problem 兜底
                 console.warn('[recognize] 拆题 subagent 失败，降级返回全文:', splitErr.message);
                 return mcpOk({
                   recognized: text,
+                  doc_chars: text.length,
+                  doc_problems: docProblems,
                   split_failed: splitErr.message,
                   elapsed_ms: Date.now() - t0,
                   source: 'document',
                   model: visionModelDisplay(),
+                  ...(parseHint ? { warning: parseHint } : {}),
                   note: '文档识别成功，但自动拆分失败，请按识别结果逐题调用 propose_problem 提交。'
+                    + (parseHint ? ' ' + parseHint : '')
                 });
               }
             } catch (e) {

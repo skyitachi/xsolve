@@ -33,6 +33,8 @@ export const MANAGED_KEYS = {
   VISION_API_KEY:      { label: '视觉 API Key',       secret: true,  group: 'vision' },
   VISION_BASE_URL:     { label: '视觉 Base URL',      secret: false, group: 'vision' },
   VISION_MODEL:        { label: '视觉模型',           secret: false, group: 'vision' },
+  // 文档识别（整份试卷转录）的输出上限
+  VISION_DOC_MAX_TOKENS: { label: '文档识别输出上限',  secret: false, group: 'vision' },
   // Judge 评估模型
   JUDGE_API_KEY:       { label: 'Judge API Key',      secret: true,  group: 'judge'  },
   JUDGE_BASE_URL:      { label: 'Judge Base URL',     secret: false, group: 'judge'  },
@@ -103,6 +105,7 @@ export function getEffectiveSettings() {
       apiKey: pickMasked('VISION_API_KEY'),
       baseUrl: pickPlain('VISION_BASE_URL'),
       model: pickPlain('VISION_MODEL'),
+      docMaxTokens: pickPlain('VISION_DOC_MAX_TOKENS'),
     },
     judge: {
       apiKey: pickMasked('JUDGE_API_KEY'),
@@ -131,6 +134,7 @@ export function applySettings(patch = {}) {
     VISION_API_KEY:     patch.visionApiKey,
     VISION_BASE_URL:    patch.visionBaseUrl,
     VISION_MODEL:       patch.visionModel,
+    VISION_DOC_MAX_TOKENS: patch.visionDocMaxTokens,
     JUDGE_API_KEY:      patch.judgeApiKey,
     JUDGE_BASE_URL:     patch.judgeBaseUrl,
     JUDGE_MODEL:        patch.judgeModel,

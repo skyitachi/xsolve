@@ -191,6 +191,13 @@ h1 { font-size: 1.4rem; font-weight: 700; }
       <div class="current-val" id="vision-model-current"></div>
     </div>
 
+    <div class="field">
+      <label>文档识别输出上限 <span class="hint">VISION_DOC_MAX_TOKENS（tokens，默认 16384）</span></label>
+      <input type="number" id="vision-doc-max-tokens" min="1024" max="262144" step="1024" placeholder="16384" autocomplete="off" />
+      <div class="current-val" id="vision-doc-max-tokens-current"></div>
+    </div>
+    <p class="card-desc" style="margin:0.4rem 0 0">上传 PDF/Word 试卷时，模型要把整份卷子的题目逐题转录，比单图识别（2048）需要多得多；给小了会在中途截断，只出前几题（会自动续写 2 轮兜底）。</p>
+
     <div class="card-actions">
       <button class="btn btn-secondary btn-sm" id="btn-test-vision" type="button">🧪 测试连接</button>
     </div>
@@ -316,6 +323,10 @@ async function loadSettings() {
   $('vision-base-url-current').innerHTML = valDisplay(current.vision.baseUrl, '留空 = 使用通用配置');
   $('vision-api-key-current').innerHTML = maskedDisplay(current.vision.apiKey, '留空 = 使用通用配置');
   $('vision-model-current').innerHTML = valDisplay(current.vision.model, '留空 = 复用对话模型');
+  // 文档识别输出上限（未设置时不回填，避免把默认值固化进 DB）
+  const docMax = current.vision.docMaxTokens || { value: '', set: false, source: 'env' };
+  $('vision-doc-max-tokens').value = docMax.set ? docMax.value : '';
+  $('vision-doc-max-tokens-current').innerHTML = valDisplay(docMax, '使用默认 16384');
 
   // Judge
   $('judge-base-url').value = current.judge.baseUrl.value || '';
@@ -359,6 +370,8 @@ function collectPatch() {
 
   // 拆题：空 = 回退 .env / 默认 32768
   patch.splitMaxTokens = $('split-max-tokens').value.trim();
+  // 文档识别输出上限：空 = 回退 .env / 默认 16384
+  patch.visionDocMaxTokens = $('vision-doc-max-tokens').value.trim();
 
   return patch;
 }
