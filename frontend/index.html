@@ -286,6 +286,17 @@
     </menu>
   </dialog>
 
+  <!-- 批量出题确认弹窗（文档/试卷识别出多道题时，一次性勾选确认） -->
+  <dialog id="batch-proposal-dialog">
+    <h3>识别出 <span id="batch-count"></span> 道题</h3>
+    <p class="muted">勾选要加入题库的题目（默认全选），点确认一次性加入。</p>
+    <div class="batch-proposal-list" id="batch-proposal-list"></div>
+    <menu>
+      <button id="batch-proposal-cancel" value="cancel">取消</button>
+      <button id="batch-proposal-accept" value="accept">确认加入题库</button>
+    </menu>
+  </dialog>
+
   <!-- 删除确认弹窗（统一用于手动删除和AI请求删除） -->
   <dialog id="delete-dialog">
     <h3>确认删除这道题？</h3>

@@ -70,6 +70,143 @@ $("#proposal-cancel").addEventListener("click", async (e) => {
   }
 });
 
+// ========== 批量出题确认（文档/试卷识别出多道题，一次性勾选确认）==========
+var elBatchDialog = $("#batch-proposal-dialog");
+var elBatchList = $("#batch-proposal-list");
+var elBatchCount = $("#batch-count");
+// 缓冲池：SSE 流中连续收到的出题提议先攒在这里，防抖后再一次性弹批量列表
+var pendingBatch = [];
+var batchFlushTimer = null;
+var BATCH_FLUSH_DELAY = 1500; // ms：1.5 秒内没有新题到达，视为这批出完
+
+// 收到一条 problem_proposed：攒进缓冲池，启动/重置防抖定时器
+function bufferProposal(problem) {
+  // 去重（同 id 不重复入池）
+  if (pendingBatch.some((p) => p.id === problem.id)) return;
+  pendingBatch.push(problem);
+  if (batchFlushTimer) clearTimeout(batchFlushTimer);
+  batchFlushTimer = setTimeout(flushBatch, BATCH_FLUSH_DELAY);
+}
+
+// 清空缓冲池（turn 被取消/出错时，未确认的提议作废）
+function clearBatch() {
+  if (batchFlushTimer) { clearTimeout(batchFlushTimer); batchFlushTimer = null; }
+  pendingBatch = [];
+}
+
+// 强制弹出批量列表（SSE 流结束时调用，或防抖到点）
+function flushBatch() {
+  if (batchFlushTimer) { clearTimeout(batchFlushTimer); batchFlushTimer = null; }
+  if (!pendingBatch.length) return;
+  const items = pendingBatch;
+  pendingBatch = [];
+  // 只有一道题时，走原来的单题弹窗（体验一致，避免过度设计）
+  if (items.length === 1) {
+    showProposalDialog(items[0]);
+    return;
+  }
+  showBatchDialog(items);
+}
+
+// 渲染并弹出批量确认列表
+function showBatchDialog(problems) {
+  elBatchCount.textContent = problems.length;
+  elBatchList.innerHTML = "";
+  problems.forEach((p, i) => {
+    const item = document.createElement("label");
+    item.className = "batch-proposal-item";
+    item.dataset.id = p.id;
+
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = true;
+    cb.dataset.id = p.id;
+
+    const body = document.createElement("div");
+    body.className = "batch-proposal-body";
+
+    const head = document.createElement("div");
+    head.className = "batch-proposal-head";
+    const idx = document.createElement("span");
+    idx.className = "batch-proposal-idx";
+    idx.textContent = `第 ${i + 1} 题`;
+    const tag = document.createElement("span");
+    tag.className = "tag";
+    tag.textContent = p.topic || "新题";
+    head.appendChild(idx);
+    head.appendChild(tag);
+
+    const text = document.createElement("div");
+    text.className = "batch-proposal-text md-content";
+    text.innerHTML = renderMarkdown(p.text || "", { escape: false });
+
+    body.appendChild(head);
+    body.appendChild(text);
+
+    const figure = document.createElement("div");
+    figure.className = "batch-proposal-figure";
+    if (p.figureImage) {
+      renderImageFigure(p.figureImage, figure);
+    } else if (p.figure) {
+      renderFigure(p.figure, figure);
+    }
+
+    item.appendChild(cb);
+    item.appendChild(body);
+    item.appendChild(figure);
+    elBatchList.appendChild(item);
+
+    // 点整行切换勾选
+    item.addEventListener("click", (e) => {
+      if (e.target === cb) return;
+      cb.checked = !cb.checked;
+      item.classList.toggle("unchecked", !cb.checked);
+    });
+    cb.addEventListener("change", () => {
+      item.classList.toggle("unchecked", !cb.checked);
+    });
+  });
+  // 逐个渲染数学公式
+  elBatchList.querySelectorAll(".batch-proposal-text").forEach((el) => renderMathInMsg(el));
+  elBatchDialog.showModal();
+}
+
+$("#batch-proposal-accept").addEventListener("click", async (e) => {
+  e.preventDefault();
+  const checkedIds = [];
+  elBatchList.querySelectorAll(".batch-proposal-item").forEach((item) => {
+    const cb = item.querySelector('input[type="checkbox"]');
+    if (cb && cb.checked) checkedIds.push(cb.dataset.id);
+  });
+  elBatchDialog.close();
+  if (!checkedIds.length) {
+    addSystemMsg("未勾选任何题目，已取消。");
+    return;
+  }
+  // 从当前会话已收到的提议里取对应题目（pendingBatch 已清空，需从 state 或事件缓存找）
+  // 说明：勾选的题目数据在 showBatchDialog 渲染时已挂在 item 上，这里用全局缓存恢复
+  try {
+    const resp = await fetch(`/api/session/${state.sessionId}/proposal`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "accept", problem_ids: checkedIds }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    const n = data.accepted || checkedIds.length;
+    addSystemMsg(`✅ 已批量加入 ${n} 道题到题库。`);
+    // 刷新题库列表并定位到最后一道
+    await refreshProblemsAfterChange(checkedIds[checkedIds.length - 1], null);
+  } catch {
+    addErrorMsg("批量加入题库失败，请重试。");
+  }
+});
+
+$("#batch-proposal-cancel").addEventListener("click", (e) => {
+  e.preventDefault();
+  elBatchDialog.close();
+  addSystemMsg("已取消批量出题。");
+});
+
 // ========== 统一删除确认弹窗（手动删除 + AI请求删除共用）==========
 var elDeleteDialog = $("#delete-dialog");
 var elDeleteTopic = $("#delete-topic");

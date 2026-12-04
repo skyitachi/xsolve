@@ -477,6 +477,7 @@ function handleEvent(event, payload, toolCards, partialState) {
       break;
     case "aborted":
       cancelStreamRender();
+      clearBatch();
       break;
     case "error":
       cancelStreamRender();
@@ -489,6 +490,8 @@ function handleEvent(event, payload, toolCards, partialState) {
       cancelStreamRender();
       // 后端发完 error 会紧跟一个 done，别把「出错」状态覆盖成「完成」
       if (!partialState.sawError) AiStatus.done();
+      // 流结束：若还有缓冲中的出题提议，立即弹出批量列表
+      if (!partialState.sawError) flushBatch();
       if (state.pendingNewSession) {
         state.pendingNewSession = false;
         (async () => {
@@ -694,7 +697,8 @@ function handleUiEvent(ev) {
   } else if (ev.type === "history_updated") {
     // 已由 SDK 工具结果驱动
   } else if (ev.type === "problem_proposed") {
-    showProposalDialog(ev.problem);
+    // 批量出题：先缓冲，等防抖到点或 SSE 流结束再一次性弹批量列表（单题时走原弹窗）
+    bufferProposal(ev.problem);
   } else if (ev.type === "delete_proposed") {
     showDeleteDialog(ev.problem, "ai");
   } else if (ev.type === "problems_changed") {

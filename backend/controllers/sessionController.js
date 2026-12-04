@@ -334,34 +334,44 @@ export function deleteConfirm(req, res) {
 }
 
 // POST /api/session/:id/proposal
-export function proposalConfirm(req, res) {
+// 支持两种确认：单题（body.problem_id）与批量（body.problem_ids 数组）。
+// 批量确认时逐题落库，最后把 currentProblemId 切到勾选的最后一道。
+export async function proposalConfirm(req, res) {
   const s = ownedSession(req, res, req.params.id);
   if (!s) return;
   const body = req.body || {};
 
-  if (body.action === 'accept' && body.problem_id) {
-    const p = (s.proposedProblems || []).find((x) => x.id === body.problem_id);
-    if (p) {
-      import('../db.js').then(({ getProblem, insertProblem, updateProblemFigure }) => {
-        if (!getProblem(p.id)) {
-          insertProblem({
-            id: p.id,
-            topic: p.topic,
-            text: p.text,
-            answer: p.answer,
-            hints: p.hints,
-            figure: p.figure,
-            imageDataUrl: p.figureImage || null,
-            source: 'ai',
-          });
-          if (p.figure && p.figure.type === 'image' && p.figureImage) {
-            updateProblemFigure(p.id, p.figure, p.figureImage);
-          }
-          console.log(`[db] saved AI problem: ${p.id} (${p.topic})`);
+  const ids = body.action === 'accept'
+    ? (Array.isArray(body.problem_ids) && body.problem_ids.length
+        ? body.problem_ids
+        : (body.problem_id ? [body.problem_id] : []))
+    : [];
+
+  if (ids.length) {
+    const { getProblem, insertProblem, updateProblemFigure } = await import('../db.js');
+    let lastId = null;
+    for (const id of ids) {
+      const p = (s.proposedProblems || []).find((x) => x.id === id);
+      if (!p) continue;
+      if (!getProblem(p.id)) {
+        insertProblem({
+          id: p.id,
+          topic: p.topic,
+          text: p.text,
+          answer: p.answer,
+          hints: p.hints,
+          figure: p.figure,
+          imageDataUrl: p.figureImage || null,
+          source: 'ai',
+        });
+        if (p.figure && p.figure.type === 'image' && p.figureImage) {
+          updateProblemFigure(p.id, p.figure, p.figureImage);
         }
-        s.currentProblemId = p.id;
-      });
+        console.log(`[db] saved AI problem: ${p.id} (${p.topic})`);
+      }
+      lastId = p.id;
     }
+    if (lastId) s.currentProblemId = lastId;
   }
 
   try {
@@ -369,7 +379,7 @@ export function proposalConfirm(req, res) {
       type: 'user',
       message: {
         role: 'user',
-        content: `[系统通知] 学生${body.action === 'accept' ? '已确认替换为新题' : '取消了'}提议: ${body.problem_id}`,
+        content: `[系统通知] 学生${body.action === 'accept' ? '已确认接受' : '取消了'}提议: ${ids.length ? ids.join(', ') : (body.problem_id || '')}`,
       },
       parent_tool_use_id: null,
       session_id: s.id,
@@ -378,5 +388,5 @@ export function proposalConfirm(req, res) {
   } catch {
     /* ignore */
   }
-  res.json({ ok: true });
+  res.json({ ok: true, accepted: ids.length });
 }
