@@ -646,6 +646,96 @@ function parseSplitArray(text) {
 }
 
 /**
+ * 截断兜底：输出被 max_tokens 截断时，Array 尾部残缺导致 JSON.parse 整体失败。
+ * 这里按大括号配平扫出**已完整**的题目对象，能救几道算几道，总比整份报废好。
+ * 只有救出的数量占「看起来该有的数量」多数时才采用（否则说明模型输出本身有问题）。
+ */
+function salvageSplitArray(text) {
+  const open = text.indexOf('[');
+  if (open < 0) return null;
+  const items = [];
+  let depth = 0, start = -1, inStr = false, esc = false;
+  for (let i = open + 1; i < text.length; i++) {
+    const ch = text[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') { inStr = true; continue; }
+    if (ch === '{') { if (depth === 0) start = i; depth++; }
+    else if (ch === '}') {
+      depth--;
+      if (depth === 0 && start >= 0) {
+        try {
+          const obj = JSON.parse(text.slice(start, i + 1));
+          if (obj && typeof obj === 'object' && obj.topic && obj.text) {
+            items.push({
+              topic: String(obj.topic),
+              text: String(obj.text),
+              answer: String(obj.answer ?? ''),
+              hints: Array.isArray(obj.hints) ? obj.hints.map(String) : [],
+              figure: obj.figure && typeof obj.figure === 'object' ? obj.figure : undefined,
+            });
+          }
+        } catch { /* 单个对象残缺，跳过 */ }
+        start = -1;
+      }
+    }
+  }
+  return items.length ? items : null;
+}
+
+/**
+ * 估算「这份识别全文里应该有多少道题」，用于校验拆题是否拆全。
+ * 文档 OCR 的结构是每题一段 `TOPIC: … / TEXT: … / HAS_FIGURE: …`，直接数 TEXT: 最准；
+ * 没有该结构时退化为数「行首题号」。
+ */
+function estimateProblemCount(text) {
+  const byField = (String(text).match(/^[ \t]*TEXT[ \t]*[:：]/gmi) || []).length;
+  if (byField >= 1) return byField;
+  const byNumber = (String(text).match(/(?:^|\n)\s*\d{1,3}\s*[.、．]\s/g) || []).length;
+  return byNumber >= 1 ? byNumber : 0;
+}
+
+/**
+ * 把识别全文切成若干块，供整份拆题失败时降级使用。
+ * 切分依据是「题数」而不是字符数：拆题失败的真实原因是**输出 token 超限**
+ * （每道题要输出题面+答案+提示），所以每块控制在 maxProblems 道题以内才有意义。
+ * 优先按 OCR 的 `TOPIC:` 块切（最贴近一题一边界），其次按行首题号，最后按字符硬切。
+ */
+function splitTextIntoChunks(text, maxProblems = 6, maxChars = 6000) {
+  const expected = estimateProblemCount(text);
+  if (expected > 0 && expected <= maxProblems) return [text];
+
+  let parts = String(text).split(/(?=^[ \t]*TOPIC[ \t]*[:：])/mi).filter((s) => s.trim());
+  if (parts.length < 2) parts = String(text).split(/(?=\n\s*\d{1,3}\s*[.、．]\s)/).filter((s) => s.trim());
+
+  const chunks = [];
+  if (parts.length >= 2) {
+    // 有清晰的一题一边界：按题数装箱
+    let cur = '';
+    let curCount = 0;
+    for (const p of parts) {
+      const isProblemStart = /^[ \t]*(TOPIC[ \t]*[:：]|\d{1,3}\s*[.、．])/im.test(p);
+      if (cur && (curCount >= maxProblems || cur.length + p.length > maxChars)) {
+        chunks.push(cur); cur = ''; curCount = 0;
+      }
+      cur += p;
+      if (isProblemStart) curCount++;
+    }
+    if (cur.trim()) chunks.push(cur);
+  }
+  if (!chunks.length) {
+    // 连题边界都找不到：按字符硬切（保证单次输入不过长）
+    for (let i = 0; i < text.length; i += maxChars) chunks.push(text.slice(i, i + maxChars));
+  }
+  // 单块仍过长再硬切，避免输入爆掉
+  return chunks.flatMap((c) => (c.length <= maxChars * 2 ? [c] : c.match(new RegExp(`[\\s\\S]{1,${maxChars}}`, 'g'))));
+}
+
+/**
  * 把识别全文拆成结构化题目数组（批量出题的多 agent 核心）。
  * 复用视觉模型的 API 配置（同一套模型能理解数学题），但输入是纯文本。
  *
@@ -660,89 +750,177 @@ export async function runSplitProblems(recognizedText, emit) {
   const model = resolveVisionModel(apiFormat, baseUrl);
   if (!model) throw new Error('未指定视觉模型，请设置 VISION_MODEL 或 CLAUDE_MODEL。');
 
-  const { SPLIT_PROBLEMS_PROMPT } = await import('./config.js');
+  const { SPLIT_PROBLEMS_PROMPT, SPLIT_MAX_TOKENS, SPLIT_TIMEOUT_MS } = await import('./config.js');
   const sysPrompt = SPLIT_PROBLEMS_PROMPT;
-  const userPrompt = '下面是识别全文，请拆分成题目数组：\n\n' + recognizedText;
-
-  if (emit) emit('ui_event', { type: 'split_problems_started', model, format: apiFormat });
-  const t0 = Date.now();
-  const timeoutMs = VISION_TIMEOUT_MS;
-
-  let url, headers, payload;
-  if (apiFormat === 'anthropic') {
-    url = `${baseUrl}/v1/messages`;
-    headers = {
-      'content-type': 'application/json',
-      'x-api-key': apiKey,
-      'anthropic-version': '2023-06-01',
-    };
-    payload = {
-      model,
-      max_tokens: VISION_MAX_TOKENS,
-      system: sysPrompt,
-      messages: [{ role: 'user', content: userPrompt }],
-    };
-  } else {
-    url = /\/v\d+\//.test(baseUrl) ? `${baseUrl}/chat/completions` : `${baseUrl}/v1/chat/completions`;
-    headers = { 'content-type': 'application/json', 'authorization': `Bearer ${apiKey}` };
-    payload = {
-      model,
-      max_tokens: VISION_MAX_TOKENS,
-      messages: [{ role: 'user', content: sysPrompt + '\n\n' + userPrompt }],
-    };
-  }
-
+  const forceNoReasoning = String(process.env.VISION_DISABLE_REASONING || '').toLowerCase() === 'true';
   const noReasoning = apiFormat === 'anthropic'
     ? { thinking: { type: 'disabled' } }
     : { thinking: { type: 'disabled' }, reasoning_effort: 'none' };
 
-  async function postOnce(extra) {
+  if (emit) emit('ui_event', { type: 'split_problems_started', model, format: apiFormat });
+  const t0 = Date.now();
+
+  /**
+   * 单次拆题请求。
+   * @param {string} text 待拆分文本
+   * @param {{maxTokens:number, compact?:boolean}} opts compact=要求精简输出（提示更短、最多 2 条）
+   * @returns {Promise<{problems:Array|null, finishReason:string|null, contentLen:number, tail:string}>}
+   */
+  async function callOnce(text, { maxTokens, compact = false }) {
+    const userPrompt = (compact
+      ? '下面是识别全文，请拆分成题目数组。**输出务必精简**：hints 最多 2 条、每条不超过 25 字，answer 直接给结果。\n\n'
+      : '下面是识别全文，请拆分成题目数组：\n\n') + text;
+
+    let url, headers, basePayload;
+    if (apiFormat === 'anthropic') {
+      url = `${baseUrl}/v1/messages`;
+      headers = {
+        'content-type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+      };
+      basePayload = {
+        model,
+        max_tokens: maxTokens,
+        system: sysPrompt,
+        messages: [{ role: 'user', content: userPrompt }],
+      };
+    } else {
+      url = /\/v\d+\//.test(baseUrl) ? `${baseUrl}/chat/completions` : `${baseUrl}/v1/chat/completions`;
+      headers = { 'content-type': 'application/json', 'authorization': `Bearer ${apiKey}` };
+      basePayload = {
+        model,
+        max_tokens: maxTokens,
+        messages: [{ role: 'user', content: sysPrompt + '\n\n' + userPrompt }],
+      };
+    }
+    const payload = forceNoReasoning ? { ...basePayload, ...noReasoning } : basePayload;
+
     const ac = new AbortController();
-    const to = setTimeout(() => ac.abort(), timeoutMs);
+    const to = setTimeout(() => ac.abort(), SPLIT_TIMEOUT_MS);
     try {
-      const b = extra ? { ...payload, ...extra } : payload;
-      const r = await fetch(url, { method: 'POST', headers, body: JSON.stringify(b), signal: ac.signal });
-      const txt = await r.text();
-      return { resp: r, body: txt };
+      const r = await fetch(url, { method: 'POST', headers, body: JSON.stringify(payload), signal: ac.signal });
+      const body = await r.text();
+      if (!r.ok) {
+        let detail = body.slice(0, 800);
+        try { const jj = JSON.parse(body); detail = jj.error?.message || jj.message || detail; } catch { /* ignore */ }
+        throw new Error(`拆题 API HTTP ${r.status}: ${detail}`);
+      }
+      const out = extractSplitProblems(body, apiFormat);
+      let problems = out.text ? parseSplitArray(out.text) : null;
+      // 被 max_tokens 截断 → 整体 parse 失败 → 救出已完整的对象
+      // （能救几道算几道；是否「拆全」由外层按期望题数校验，不会拿部分当全部）
+      if (!problems && out.text) {
+        const saved = salvageSplitArray(out.text);
+        if (saved && saved.length) {
+          console.warn(`[split] JSON 不完整（疑似截断），抢救出 ${saved.length} 道题`);
+          problems = saved;
+        }
+      }
+      return {
+        problems,
+        finishReason: out.finishReason,
+        contentLen: (out.text || '').length,
+        tail: (out.text || '').slice(-100).replace(/\s+/g, ' '),
+      };
     } catch (e) {
       const timedOut = ac.signal.aborted;
-      throw new Error(timedOut ? `拆题 API 超时：${timeoutMs}ms 内未返回` : `拆题 API 网络错误: ${e.message}`);
+      throw new Error(timedOut ? `拆题 API 超时：${SPLIT_TIMEOUT_MS}ms 内未返回` : `拆题失败: ${e.message}`);
     } finally { clearTimeout(to); }
   }
 
-  console.log(`[split] POST ${url} model=${model} format=${apiFormat} chars=${recognizedText.length}`);
-  const first = await postOnce(null);
-  if (!first.resp.ok) {
-    let detail = first.body.slice(0, 1500);
-    try { const jj = JSON.parse(first.body); detail = jj.error?.message || jj.message || detail; } catch { /* ignore */ }
-    throw new Error(`拆题 API HTTP ${first.resp.status}: ${detail}`);
-  }
+  const dedupe = (arr) => {
+    const seen = new Set();
+    return arr.filter((p) => {
+      const k = String(p.text || '').replace(/\s+/g, '').slice(0, 80) || String(p.topic || '');
+      if (!k || seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  };
 
-  let out = extractSplitProblems(first.body, apiFormat);
+  const done = (problems, route) => {
+    const list = dedupe(problems);
+    console.log(`[split] 拆出 ${list.length} 道题 in ${Date.now() - t0}ms（${route}）`);
+    if (emit) emit('ui_event', { type: 'split_problems_done', count: list.length, elapsed_ms: Date.now() - t0 });
+    return list;
+  };
 
-  // 失败模式：推理模型把 max_tokens 全花在 reasoning 上，content 返回空串。
-  // 自动关 reasoning 重试一次（与 runVisionHttp / runVisionDocument 行为对齐）。
-  const looksLikeReasoningStarved =
-    !out.text && out.parsed && out.finishReason === 'length' && out.reasoningChars > 0;
+  const expected = estimateProblemCount(recognizedText);
+  console.log(`[split] model=${model} format=${apiFormat} chars=${recognizedText.length} max_tokens=${SPLIT_MAX_TOKENS} 期望题数≈${expected || '未知'}`);
 
-  if (!out.text && looksLikeReasoningStarved) {
-    console.warn('[split] content 为空且推理占满额度，关闭 reasoning 重试…');
+  // 完整性判定：拆到的题数达到期望值才算「拆全」。
+  // 期望值未知（非标准 OCR 结构）时，只要拿到题就认。
+  const isComplete = (n) => (expected ? n >= expected : n > 0);
+
+  let last = null;
+  let best = [];   // 各轮里拿到最多的那一份，用作最终兜底
+  const keepBest = (list) => { if (list && list.length > best.length) best = list; };
+
+  // 第 1 轮：足量 token 整份拆；第 2 轮：token 翻倍 + 要求精简输出（应对超长试卷）
+  const rounds = [
+    { label: 'full', maxTokens: SPLIT_MAX_TOKENS, compact: false },
+    { label: 'compact', maxTokens: Math.min(SPLIT_MAX_TOKENS * 2, 16384), compact: true },
+  ];
+  for (const r of rounds) {
     try {
-      const retry = await postOnce(noReasoning);
-      if (retry.resp.ok) {
-        const out2 = extractSplitProblems(retry.body, apiFormat);
-        if (out2.text) out = out2;
+      const res = await callOnce(recognizedText, { maxTokens: r.maxTokens, compact: r.compact });
+      last = res;
+      if (res.problems?.length) {
+        // 关键：只拿到一部分时**不当成功**（否则会静默丢题），继续下一轮/分块补齐
+        if (isComplete(res.problems.length)) return done(res.problems, r.label);
+        keepBest(res.problems);
+        console.warn(`[split] ${r.label} 只拆出 ${res.problems.length}/${expected || '?'} 道，继续尝试补全…` +
+          ` (finish=${res.finishReason ?? '?'} contentLen=${res.contentLen})`);
+        continue;
       }
+      console.warn(`[split] ${r.label} 未得到题目：finish=${res.finishReason ?? '?'} contentLen=${res.contentLen} tail=…${res.tail}`);
     } catch (e) {
-      console.error('[split] 关闭 reasoning 重试失败:', e.message);
+      last = { finishReason: 'error', contentLen: 0, tail: e.message };
+      console.error(`[split] ${r.label} 异常：${e.message}`);
     }
   }
 
-  const problems = out.text ? parseSplitArray(out.text) : null;
-  if (!problems || !problems.length) {
-    throw new Error(`拆题 subagent 未返回有效题目数组（model=${model}）`);
+  // 第 3 轮：整份怎么也拆不动（试卷太长/输出反复超限）→ 按题号切块，逐块拆再合并
+  const chunks = splitTextIntoChunks(recognizedText);
+  if (chunks.length > 1) {
+    console.warn(`[split] 整份未拆全，降级为 ${chunks.length} 块分批拆题…`);
+    const merged = [];
+    for (let i = 0; i < chunks.length; i++) {
+      try {
+        const res = await callOnce(chunks[i], { maxTokens: SPLIT_MAX_TOKENS, compact: true });
+        if (res.problems?.length) merged.push(...res.problems);
+        else console.warn(`[split] 块 ${i + 1}/${chunks.length} 无结果（finish=${res.finishReason ?? '?'}）`);
+      } catch (e) {
+        console.error(`[split] 块 ${i + 1}/${chunks.length} 失败：${e.message}`);
+      }
+    }
+    if (merged.length) {
+      keepBest(merged);
+      if (isComplete(dedupe(merged).length)) return done(merged, `chunked×${chunks.length}`);
+    }
   }
-  console.log(`[split] 拆出 ${problems.length} 道题 in ${Date.now() - t0}ms`);
-  if (emit) emit('ui_event', { type: 'split_problems_done', count: problems.length, elapsed_ms: Date.now() - t0 });
-  return problems;
+
+  // 全轮失败但抢救到一部分：带告警返回（比整份报废有用，且前端能看到缺题提示）
+  if (best.length) {
+    const list = dedupe(best);
+    console.warn(`[split] ⚠️ 只拆出 ${list.length}/${expected || '?'} 道题，按部分结果返回`);
+    if (emit) {
+      emit('ui_event', {
+        type: 'split_problems_partial',
+        count: list.length,
+        expected: expected || null,
+        message: expected ? `只识别出 ${list.length}/${expected} 道题，可能有题目遗漏` : `只识别出 ${list.length} 道题`,
+      });
+    }
+    return list;
+  }
+
+  throw new Error(
+    `拆题 subagent 未返回有效题目数组（model=${model}；` +
+    `finish=${last?.finishReason ?? '?'}，输出 ${last?.contentLen ?? 0} 字符，末段「${last?.tail ?? ''}」）`
+  );
 }
+
+/** 仅供测试的内部工具导出（不要在业务代码里依赖） */
+export const __visionTestables = { estimateProblemCount, splitTextIntoChunks, salvageSplitArray, parseSplitArray };

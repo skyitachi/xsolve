@@ -46,6 +46,13 @@ export const VISION_TIMEOUT_MS = parseInt(process.env.VISION_TIMEOUT_MS || '6000
 // 视觉请求的 max_tokens。注意：对推理型模型（如 deepseek 系）它同时限制 reasoning + 正文，
 // 太小会导致推理占满额度、正文返回空串（vision.js 会自动关 reasoning 重试一次）。
 export const VISION_MAX_TOKENS = parseInt(process.env.VISION_MAX_TOKENS || '2048', 10);
+
+// SPLIT_MAX_TOKENS: 拆题子代理的输出上限。
+// 一份试卷常含 10~20 道题，每道要输出 题面 + 答案 + 2~3 条提示，很容易到 5000~7000 tokens。
+// 复用 2048 会在 JSON 中途截断 → parse 失败 → 整份拆题报废（真实故障）。
+export const SPLIT_MAX_TOKENS = parseInt(process.env.SPLIT_MAX_TOKENS || '8192', 10);
+// 拆题输入是纯文本全文、输出又长，给足时间（15 题实测约 50s，长试卷可能更久）
+export const SPLIT_TIMEOUT_MS = parseInt(process.env.SPLIT_TIMEOUT_MS || '150000', 10);
 // 是否让系统在每轮对话前自动识别草稿并注入给模型（不依赖模型自觉调用工具）。
 // 置 false 则退回旧行为：只有模型主动调 recognize_scratch 才看得到草稿。
 export const SCRATCH_AUTO_RECOGNIZE =

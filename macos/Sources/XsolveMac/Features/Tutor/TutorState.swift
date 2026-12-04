@@ -718,6 +718,11 @@ final class TutorState: ObservableObject {
             } else {
                 systemMsg("⚠️ 收到一批新题，但批量数据解析失败（字段不匹配），未展示。")
             }
+        case "split_problems_partial":
+            // 拆题只拆出一部分，必须让用户看见，否则会以为全部成功
+            let raw = obj["message"]?.stringValue ?? ""
+            let msg = raw.isEmpty ? "⚠️ 只识别出部分题目，可能有遗漏" : raw
+            systemMsg(msg)
         case "delete_proposed":
             if let p = Self.payload(ProposedProblem.self, from: obj, key: "problem") {
                 deleteProposal = (p, true)

@@ -707,6 +707,9 @@ function handleUiEvent(ev) {
     } else if (problems.length > 1) {
       showBatchDialog(problems);
     }
+  } else if (ev.type === "split_problems_partial") {
+    // 拆题只拆出一部分，必须让用户看见，否则会以为全部成功
+    addSystemMsg(ev.message || `⚠️ 只识别出 ${ev.count} 道题，可能有遗漏`);
   } else if (ev.type === "delete_proposed") {
     showDeleteDialog(ev.problem, "ai");
   } else if (ev.type === "problems_changed") {
