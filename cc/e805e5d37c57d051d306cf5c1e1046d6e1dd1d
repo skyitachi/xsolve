@@ -1,0 +1,30 @@
+backend/app.js
+  h_5a1c62fd74efa2 120,242-243
+backend/config.js
+  h_5a1c62fd74efa2 296-334
+backend/controllers/settingsController.js
+  h_5a1c62fd74efa2 5-6,20,55-71,78
+backend/mcp-tools.js
+  h_5a1c62fd74efa2 9-10,264-275,294-295,300,302,309-310,315,317
+backend/recent-files.js
+  h_5a1c62fd74efa2 1-25
+backend/settings.js
+  h_5a1c62fd74efa2 36-37,108,137
+backend/vision.js
+  h_5a1c62fd74efa2 6-7,513,535,563-567,570-572,589,606,617,620-623,625,627,631-633,684,691-708,713-715,719,734-795,802-810,814-857
+frontend/settings.html
+  h_5a1c62fd74efa2 194-200,326-329,373-374
+frontend/sw.js
+  h_5a1c62fd74efa2 12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cce805e5d37c57d051d306cf5c1e1046d6e1dd1d",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
