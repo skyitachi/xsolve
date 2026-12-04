@@ -13,6 +13,7 @@ import path from 'node:path';
 import { ctx } from './context.js';
 import { redactValue } from './redact.js';
 import { describeError } from './trace.js';
+import { createFileSink } from './fileSink.js';
 
 const LEVELS = { trace: 10, debug: 20, info: 30, warn: 40, error: 50, fatal: 60 };
 const LEVEL_NAMES = Object.fromEntries(Object.entries(LEVELS).map(([k, v]) => [v, k]));
@@ -20,10 +21,8 @@ const LEVEL_NAMES = Object.fromEntries(Object.entries(LEVELS).map(([k, v]) => [v
 const state = {
   initialized: false,
   level: LEVELS.info,
-  stream: null,
+  sink: null,
   filePath: null,
-  bytes: 0,
-  maxBytes: 20 * 1024 * 1024,
   ring: [],
   ringMax: 1000,
   console: true,
@@ -52,35 +51,17 @@ export function initLogger(opts = {}) {
       const dir = opts.dir || process.env.OBS_LOG_DIR || path.resolve(process.cwd(), 'logs');
       fs.mkdirSync(dir, { recursive: true });
       state.filePath = path.join(dir, 'app.jsonl');
-      state.stream = fs.createWriteStream(state.filePath, { flags: 'a' });
-      state.stream.on('error', () => { state.stats.fileErrors++; });
-      try { state.bytes = fs.statSync(state.filePath).size; } catch { state.bytes = 0; }
+      state.sink = createFileSink({
+        filePath: state.filePath,
+        maxBytes: Number(process.env.LOG_MAX_BYTES) || undefined,
+        keep: Number(process.env.LOG_KEEP) || undefined,
+        onError: () => { state.stats.fileErrors++; },
+      });
     } catch {
-      state.stream = null;
+      state.sink = null;
     }
   }
   return state;
-}
-
-function rotateIfNeeded() {
-  if (!state.filePath || state.bytes < state.maxBytes) return;
-  try {
-    state.stream.end();
-    for (let i = 2; i >= 1; i--) {
-      const src = `${state.filePath}.${i}`;
-      if (fs.existsSync(src)) fs.renameSync(src, `${state.filePath}.${i + 1}`);
-    }
-    fs.renameSync(state.filePath, `${state.filePath}.1`);
-  } catch {
-    state.stats.fileErrors++;
-  }
-  try {
-    state.stream = fs.createWriteStream(state.filePath, { flags: 'a' });
-    state.stream.on('error', () => { state.stats.fileErrors++; });
-    state.bytes = 0;
-  } catch {
-    state.stream = null;
-  }
 }
 
 function baseFields() {
@@ -136,13 +117,11 @@ function write(level, msg, fields, options = {}) {
   state.ring.push(record);
   if (state.ring.length > state.ringMax) state.ring.shift();
 
-  if (state.stream) {
+  if (state.sink) {
     try {
       const line = JSON.stringify(record) + '\n';
-      state.stream.write(line);
-      state.bytes += Buffer.byteLength(line);
+      state.sink.write(line);
       state.stats.written++;
-      rotateIfNeeded();
     } catch {
       state.stats.fileErrors++;
     }
@@ -190,14 +169,21 @@ export function getRecentLogs({ limit = 200, filter } = {}) {
 }
 
 export function loggerStats() {
-  return { ...state.stats, level: LEVEL_NAMES[state.level], filePath: state.filePath, ringSize: state.ring.length };
+  return {
+    ...state.stats,
+    level: LEVEL_NAMES[state.level],
+    filePath: state.filePath,
+    ringSize: state.ring.length,
+    ...(state.sink ? { rotations: state.sink.stats.rotations, bytes: state.sink.stats.bytes } : {}),
+  };
 }
 
 /** 优雅退出时调用 */
 export async function shutdownLogger() {
-  if (!state.stream) return;
-  await new Promise((resolve) => state.stream.end(resolve));
-  state.stream = null;
+  if (!state.sink) return;
+  const sink = state.sink;
+  state.sink = null;
+  await sink.end();
 }
 
 /**

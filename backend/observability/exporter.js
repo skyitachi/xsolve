@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createFileSink } from './fileSink.js';
 
 const SCOPE = { name: 'xsolve.observability', version: '1.0.0' };
 
@@ -16,7 +17,7 @@ const state = {
   timer: null,
   flushing: false,
   stats: { queued: 0, exported: 0, dropped: 0, otlpSent: 0, otlpFailed: 0, fileErrors: 0 },
-  fileStream: null,
+  fileSink: null,
   filePath: null,
   otlpUrl: null,
   otlpHeaders: {},
@@ -121,10 +122,15 @@ function ensureInit() {
     try {
       fs.mkdirSync(dir, { recursive: true });
       state.filePath = path.join(dir, 'traces.jsonl');
-      state.fileStream = fs.createWriteStream(state.filePath, { flags: 'a' });
-      state.fileStream.on('error', () => { state.stats.fileErrors++; });
+      // 与 app.jsonl 共用带轮转的 sink：span 体积通常是日志的数倍，不轮转会无限增长
+      state.fileSink = createFileSink({
+        filePath: state.filePath,
+        maxBytes: Number(process.env.OBS_TRACE_MAX_BYTES) || undefined,
+        keep: Number(process.env.OBS_TRACE_KEEP) || undefined,
+        onError: () => { state.stats.fileErrors++; },
+      });
     } catch {
-      state.fileStream = null;
+      state.fileSink = null;
     }
   }
 
@@ -201,9 +207,9 @@ async function sendOtlp(payload) {
 }
 
 function writeFile(payload) {
-  if (!state.fileStream) return;
+  if (!state.fileSink) return;
   try {
-    state.fileStream.write(JSON.stringify(payload) + '\n');
+    state.fileSink.write(JSON.stringify(payload) + '\n');
   } catch {
     state.stats.fileErrors++;
   }
@@ -234,15 +240,22 @@ export async function shutdown() {
     state.timer = null;
   }
   await flush();
-  if (state.fileStream) {
-    await new Promise((resolve) => state.fileStream.end(resolve));
-    state.fileStream = null;
+  if (state.fileSink) {
+    const sink = state.fileSink;
+    state.fileSink = null;
+    await sink.end();
   }
   state.initialized = false;
 }
 
 export function exporterStats() {
-  return { ...state.stats, queueLength: state.queue.length, filePath: state.filePath, otlpUrl: state.otlpUrl };
+  return {
+    ...state.stats,
+    queueLength: state.queue.length,
+    filePath: state.filePath,
+    otlpUrl: state.otlpUrl,
+    ...(state.fileSink ? { rotations: state.fileSink.stats.rotations, bytes: state.fileSink.stats.bytes } : {}),
+  };
 }
 
 /** 读回最近写入的 span（自检脚本用；只读，不影响队列） */
