@@ -1,0 +1,62 @@
+.env.example
+  h_5a1c62fd74efa2 24-30,103-133
+backend/app.js
+  h_5a1c62fd74efa2 120-127,136-138,166-174,337,339-340
+backend/config.js
+  h_5a1c62fd74efa2 50-66
+backend/controllers/settingsController.js
+  h_5a1c62fd74efa2 5,19,37-53,59
+backend/controllers/turnController.js
+  h_5a1c62fd74efa2 2,20-33,42-45,47,54,58,94-161,218-219,258,266-270,304-305,309,311-317,321,324-325,331-332,335,345-349,371-372,394,401,405,415,419,424,428-435,441-449,508-525,529-531,544-545,557,559-569,613,667-674,683-685
+backend/eval/llm-judge.js
+  h_5a1c62fd74efa2 7,154-189
+backend/eval/session-judge.js
+  h_5a1c62fd74efa2 5,143-178
+backend/eval/student-eval.js
+  h_5a1c62fd74efa2 8,167-201
+backend/mcp-tools.js
+  h_5a1c62fd74efa2 13,102-139,146,155,169,183,205,254,262,266,306,315,338,392,411,435,473,477,485,510,521
+backend/memory/llm.js
+  h_5a1c62fd74efa2 6,62-90
+backend/observability/context.js
+  h_5a1c62fd74efa2 1-54
+backend/observability/exporter.js
+  h_5a1c62fd74efa2 1-251
+backend/observability/flight.js
+  h_5a1c62fd74efa2 1-240
+backend/observability/genai.js
+  h_5a1c62fd74efa2 1-232
+backend/observability/http.js
+  h_5a1c62fd74efa2 1-204
+backend/observability/index.js
+  h_5a1c62fd74efa2 1-77
+backend/observability/logger.js
+  h_5a1c62fd74efa2 1-235
+backend/observability/redact.js
+  h_5a1c62fd74efa2 1-131
+backend/observability/trace.js
+  h_5a1c62fd74efa2 1-318
+backend/server.js
+  h_5a1c62fd74efa2 4-14,38-43,45-60,137-143,295-305,307-310
+backend/session.js
+  h_5a1c62fd74efa2 10-20,183-491,545-546,616-620,670-671,691,695
+backend/settings.js
+  h_5a1c62fd74efa2 13-14,40-41,112-114,137
+backend/vision.js
+  h_5a1c62fd74efa2 7-17,135-179,271-272,275,280,287,301-305,310,326-329,449-471,524-552,621,623,642-646,649,658-661,876-877,884-889,891-892,939,942-1014,1016-1017,1047,1059-1060,1088
+frontend/settings.html
+  h_5a1c62fd74efa2 44,199-214,327-331,360-362
+scripts/check-otel.mjs
+  h_5a1c62fd74efa2 1-398
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4f47909e174179f89bd65f74276c28cae5039dc2",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
