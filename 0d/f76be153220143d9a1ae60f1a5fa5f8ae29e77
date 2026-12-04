@@ -1,0 +1,22 @@
+backend/config.js
+  h_5a1c62fd74efa2 118
+backend/controllers/turnController.js
+  h_5a1c62fd74efa2 326-328
+backend/mcp-tools.js
+  h_5a1c62fd74efa2 167,183-187,239
+backend/scripts/upgrade-batch-problem.mjs
+  h_5a1c62fd74efa2 18-19
+backend/session.js
+  h_5a1c62fd74efa2 209-212,327-328,468
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0df76be153220143d9a1ae60f1a5fa5f8ae29e77",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
