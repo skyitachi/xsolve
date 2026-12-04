@@ -1,0 +1,18 @@
+backend/session.js
+  h_5a1c62fd74efa2 399-402,425-427,433-436,441-445
+frontend/app.js
+  h_5a1c62fd74efa2 146-148,157,167-168
+frontend/sw.js
+  h_5a1c62fd74efa2 12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cab36cd3c1b516bd135cd07f7882509303e57cf8",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
