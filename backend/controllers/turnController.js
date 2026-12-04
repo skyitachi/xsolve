@@ -16,6 +16,8 @@ import {
   SCRATCH_AUTO_RECOGNIZE,
   SCRATCH_OCR_TIMEOUT_MS,
   SCRATCH_OCR_RETRIES,
+  TURN_STALL_MS,
+  TURN_MAX_MS,
 } from '../config.js';
 import {
   logger,
@@ -131,10 +133,26 @@ export async function handleTurn(req, res) {
   const donePayload = () => ({ traceId: obsCtx.traceId || null });
 
   let turnClosed = false;
+  // 看门狗状态：本轮收到过多少事件、上次有进展是什么时候
+  let turnEventCount = 0;
+  // 本轮模型是否有过实际产出（文本 / 思考 / 工具调用 / result）。
+  // 只收到 SDK 的 init/system 消息不算 —— 那种「初始化完就再无声息」正是查询坏掉的典型形态。
+  let sawModelOutput = false;
+  let lastProgressAt = Date.now();
+  let watchdogTimer = null;
+
+  function stopWatchdog() {
+    if (watchdogTimer) {
+      clearInterval(watchdogTimer);
+      watchdogTimer = null;
+    }
+  }
+
   /** 统一收尾：end span、摘掉 turnObs、汇总日志。幂等。 */
   function closeTurn(outcome, extra = {}) {
     if (turnClosed) return;
     turnClosed = true;
+    stopWatchdog();
     try {
       const durationMs = Date.now() - turnStartTime;
       setUsage(turnSpan, { input_tokens: inputTokens, output_tokens: outputTokens });
@@ -217,10 +235,16 @@ export async function handleTurn(req, res) {
   // session 对象使用自定义 subscribe/unsubscribe 模式（非 EventEmitter）
   // 回调由 SDK 后台循环触发，用 inObs() 重建请求上下文（否则日志/incident 丢 traceId）
   const unsubscribe = s.subscribe((event, data) => inObs(() => {
+    // 任何事件都算「有进展」，看门狗据此判断是否卡死
+    turnEventCount++;
+    lastProgressAt = Date.now();
+
     // 拦截 content_block_delta 事件，批量发送
     if (event === 'sdk_message' &&
         data.type === 'stream_event' &&
         data.event?.type === 'content_block_delta') {
+
+      sawModelOutput = true;
 
       // thinking_delta 不需要发送到前端（前端不展示思考内容），直接丢弃以节省带宽
       if (data.event.delta?.type === 'thinking_delta') {
@@ -252,6 +276,7 @@ export async function handleTurn(req, res) {
       if (data.type === 'stream_event' && data.event?.type === 'content_block_start') {
         const block = data.event.content_block;
         if (block?.type === 'tool_use') {
+          sawModelOutput = true;
           // 先占位（此时 input 通常为空），完整入参随后由 assistant 消息覆盖
           const key = block.id || ('idx_' + data.event.index);
           toolCallIndex.set(key, { name: block.name, input: block.input || {} });
@@ -259,6 +284,7 @@ export async function handleTurn(req, res) {
         }
       } else if (data.type === 'assistant' && Array.isArray(data.message?.content)) {
         // 完整的 assistant 消息：含每个 tool_use 的完整 input
+        if (data.message.content.length > 0) sawModelOutput = true;
         for (const block of data.message.content) {
           if (block?.type === 'tool_use') {
             const key = block.id || (block.name + ':' + JSON.stringify(block.input || {}));
@@ -277,6 +303,7 @@ export async function handleTurn(req, res) {
         }
       } else if (data.type === 'result') {
         // SDK result 消息：result 是字符串（AI 回复文本），usage 在顶层
+        sawModelOutput = true;
         if (typeof data.result === 'string') {
           aiTextAccumulator = data.result;
         } else if (data.result?.content) {
@@ -333,6 +360,69 @@ export async function handleTurn(req, res) {
       setImmediate(() => { try { res.end(); } catch { /* ignore */ } });
     }
   }));
+
+  // ---------- turn 看门狗 ----------
+  // SDK 零消息时会**静默挂死**（既不 error 也不 done），SSE 永远不结束 —— 前端表现就是
+  // 「一直分析不出来结果」。这里兜底：静默超时 / 整轮超时都强制收尾并落 incident，
+  // 保证「出问题一定能还原现场」，而不是让请求悄悄消失。
+  function handleStall(kind) {
+    if (turnClosed || connectionClosed || clientGone) return;
+    connectionClosed = true;
+    const silentMs = Date.now() - lastProgressAt;
+    const totalMs = Date.now() - turnStartTime;
+    const message = kind === 'turn_timeout'
+      ? `本轮对话超过 ${Math.round(TURN_MAX_MS / 1000)} 秒仍未结束，已中止。`
+      : `AI 已 ${Math.round(TURN_STALL_MS / 1000)} 秒没有任何响应，已中止。`;
+
+    logger.warn('turn_stall', {
+      sessionId: s.id,
+      kind,
+      silent_ms: silentMs,
+      total_ms: totalMs,
+      events: turnEventCount,
+      model_output: sawModelOutput,
+      query_alive: s.queryAlive !== false,
+    });
+    note('turn_stall', { kind, silent_ms: silentMs, total_ms: totalMs, events: turnEventCount, model_output: sawModelOutput });
+
+    sendSSE(res, 'error', { message, code: 'TURN_STALL', traceId: obsCtx.traceId || null });
+    sendSSE(res, 'done', donePayload());
+
+    // 本轮模型零产出（只收到 init/system 之类）= 底层 SDK 查询基本已经坏了：标记 dead，
+    // 下一轮直接 503 明确报错，而不是让孩子再白等一次超时。
+    // 有产出后才静默的（多半是某个长工具调用）不判死，避免误杀健康会话。
+    if (!sawModelOutput) {
+      try { s.queryAlive = false; } catch { /* ignore */ }
+    }
+
+    persistTurn();
+    closeTurn(kind, { silent_ms: silentMs, total_ms: totalMs, events: turnEventCount, model_output: sawModelOutput });
+    inObs(() => {
+      dumpIncident(kind, {
+        flight,
+        session: sessionSnapshot(s),
+        summary: `${message}（本轮收到 ${turnEventCount} 个事件，模型产出=${sawModelOutput}，静默 ${silentMs}ms）`,
+      });
+    });
+    try { unsubscribe(); } catch { /* ignore */ }
+    setImmediate(() => { try { res.end(); } catch { /* ignore */ } });
+  }
+
+  function startWatchdog() {
+    stopWatchdog();
+    lastProgressAt = Date.now();
+    const tick = Math.min(5000, Math.max(1000, Math.floor(TURN_STALL_MS / 4)));
+    watchdogTimer = setInterval(() => {
+      if (turnClosed || connectionClosed || clientGone) {
+        stopWatchdog();
+        return;
+      }
+      const now = Date.now();
+      if (now - turnStartTime > TURN_MAX_MS) return handleStall('turn_timeout');
+      if (now - lastProgressAt > TURN_STALL_MS) return handleStall('turn_stall');
+    }, tick);
+    if (typeof watchdogTimer.unref === 'function') watchdogTimer.unref();
+  }
 
   // 持久化 turn 到 DB
   function persistTurn() {
@@ -555,6 +645,8 @@ export async function handleTurn(req, res) {
       session_id: s.id,
     });
     note('enqueued', { content_blocks: content.length, queue_pending: typeof s.queue?.size === 'number' ? s.queue.size : undefined });
+    // 入队之后才可能卡住，从这里开始盯
+    startWatchdog();
   } catch (e) {
     logger.error('turn_enqueue_error', { err: e, sessionId: s.id });
     note('error', { err: e, where: 'enqueue' });

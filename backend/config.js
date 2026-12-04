@@ -92,6 +92,15 @@ export const SCRATCH_OCR_RETRIES = parseInt(process.env.SCRATCH_OCR_RETRIES || '
 // 注入 prompt 的草稿文本上限（字符），防止超长草稿撑爆上下文。
 export const SCRATCH_OCR_MAX_CHARS = parseInt(process.env.SCRATCH_OCR_MAX_CHARS || '600', 10);
 
+// ---------- turn 看门狗（防止「AI 静默挂死」）----------
+// SDK 零消息时既不报错也不结束，SSE 会一直挂着 —— 前端表现就是「一直分析不出来结果」。
+// 这两个阈值保证任何一轮都会结束，并留下 incident 现场。
+// 静默阈值：多久没收到任何 SDK 消息就算卡住（正常生成时 stream_event 是持续到达的；
+// 单个长工具调用（如文档 OCR）最坏 ~60s，所以默认给到 120s）。
+export const TURN_STALL_MS = Math.max(5000, parseInt(process.env.TURN_STALL_MS || '120000', 10));
+// 整轮硬上限：再复杂的题也不该跑超过这个时间。
+export const TURN_MAX_MS = Math.max(TURN_STALL_MS, parseInt(process.env.TURN_MAX_MS || '600000', 10));
+
 // ---------- 用户系统（登录 / 鉴权 / 学生与家长隔离）----------
 // 登录 Cookie 名（httpOnly）
 export const AUTH_COOKIE_NAME = process.env.AUTH_COOKIE_NAME || 'xsolve_sid';
