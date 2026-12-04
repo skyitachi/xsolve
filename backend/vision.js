@@ -490,41 +490,95 @@ export async function runVisionDocument(fileId, emit, customPrompt) {
 
   console.log(`[vision] POST ${url} model=${model} format=${apiFormat} file=${fileId}`);
 
-  let resp, body;
-  const ac = new AbortController();
-  const to = setTimeout(() => ac.abort(), timeoutMs);
-  try {
-    const r = await fetch(url, { method: 'POST', headers, body: JSON.stringify(payload), signal: ac.signal });
-    resp = r; body = await r.text();
-  } catch (e) {
-    clearTimeout(to);
-    const timedOut = ac.signal.aborted;
-    throw new Error(timedOut
-      ? `视觉 API 超时：${timeoutMs}ms 内未返回`
-      : `视觉 API 网络错误: ${e.message}`);
-  } finally { clearTimeout(to); }
+  // 关闭推理的补充参数（OpenAI 网关常见 thinking / reasoning_effort 两种写法）。
+  // 端点不认时回退普通请求，别因为一个优化参数把功能弄挂。
+  const noReasoning = { thinking: { type: 'disabled' }, reasoning_effort: 'none' };
 
-  if (!resp.ok) {
-    let detail = body.slice(0, 1500);
-    try { const jj = JSON.parse(body); detail = jj.error?.message || jj.message || detail; } catch { /* ignore */ }
-    console.error('[vision] document HTTP', resp.status, detail.slice(0, 300));
-    throw new Error(`视觉 API HTTP ${resp.status}: ${detail}`);
+  async function postOnce(extra) {
+    const ac = new AbortController();
+    const to = setTimeout(() => ac.abort(), timeoutMs);
+    try {
+      const body2 = extra ? { ...payload, ...extra } : payload;
+      const r = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body2), signal: ac.signal });
+      const txt = await r.text();
+      return { resp: r, body: txt };
+    } catch (e) {
+      const timedOut = ac.signal.aborted;
+      throw new Error(timedOut
+        ? `视觉 API 超时：${timeoutMs}ms 内未返回`
+        : `视觉 API 网络错误: ${e.message}`);
+    } finally { clearTimeout(to); }
   }
 
-  let text = '';
-  try {
-    const j = JSON.parse(body);
-    if (apiFormat === 'anthropic') {
-      for (const block of (j.content || [])) if (block.type === 'text' && block.text) text += block.text;
-    } else {
-      const msg = j.choices?.[0]?.message || {};
-      const c = msg.content;
-      text = Array.isArray(c) ? c.filter(b => b.type === 'text').map(b => b.text).join('') : (c || '');
-    }
-  } catch { text = body; }
-  text = (text || '').replace(/<thinking>[\s\S]*?<\/thinking>/gi, '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  // 解析响应 → 文本 + 诊断指纹（与 runVisionHttp 对齐）
+  function extract(body) {
+    let text = '';
+    let finishReason = null;
+    let reasoningChars = 0;
+    let parsed = false;
+    try {
+      const j = JSON.parse(body);
+      parsed = true;
+      if (apiFormat === 'anthropic') {
+        for (const block of (j.content || [])) if (block.type === 'text' && block.text) text += block.text;
+      } else {
+        const msg = j.choices?.[0]?.message || {};
+        const c = msg.content;
+        text = Array.isArray(c) ? c.filter(b => b.type === 'text').map(b => b.text).join('') : (c || '');
+        finishReason = j.choices?.[0]?.finish_reason || null;
+        reasoningChars = String(msg.reasoning_content || '').length;
+      }
+    } catch { text = body; }
+    text = (text || '')
+      .replace(/<thinking>[\s\S]*?<\/thinking>/gi, '')
+      .replace(/<think>[\s\S]*?<\/think>/gi, '')
+      .trim();
+    return { text, parsed, finishReason, reasoningChars };
+  }
 
-  if (!text) throw new Error(`视觉模型没有返回文本内容（model=${model}, file=${fileId}）`);
+  let first;
+  try {
+    first = await postOnce(null);
+  } catch (e) {
+    throw e;
+  }
+  if (!first.resp.ok) {
+    let detail = first.body.slice(0, 1500);
+    try { const jj = JSON.parse(first.body); detail = jj.error?.message || jj.message || detail; } catch { /* ignore */ }
+    console.error('[vision] document HTTP', first.resp.status, detail.slice(0, 300));
+    throw new Error(`视觉 API HTTP ${first.resp.status}: ${detail}`);
+  }
+
+  let out = extract(first.body);
+
+  // 失败模式：推理模型把 max_tokens 全花在 reasoning 上，content 返回空串
+  // （指纹：finish_reason=length、reasoning_content 很长、content 为空）。
+  // 自动关推理重试一次 —— 与 runVisionHttp 行为对齐。
+  const looksLikeReasoningStarved =
+    !out.text && out.parsed && out.finishReason === 'length' && out.reasoningChars > 0;
+
+  if (!out.text && looksLikeReasoningStarved) {
+    console.warn('[vision] document content 为空且推理占满额度，关闭 reasoning 重试…');
+    try {
+      const retry = await postOnce(noReasoning);
+      if (retry.resp.ok) {
+        const out2 = extract(retry.body);
+        if (out2.text) out = out2;
+      } else {
+        console.error('[vision] document 关闭 reasoning 重试被拒: HTTP', retry.resp.status, retry.body.slice(0, 200));
+      }
+    } catch (e) {
+      console.error('[vision] document 关闭 reasoning 重试失败:', e.message);
+    }
+  }
+
+  const text = out.text;
+  if (!text) {
+    const hint = looksLikeReasoningStarved
+      ? '\n诊断：模型的推理内容占满了 max_tokens，导致正文为空。已自动尝试关闭 reasoning 仍失败。'
+      : '';
+    throw new Error(`视觉模型没有返回文本内容（model=${model}, file=${fileId}）${hint}`);
+  }
   console.log(`[vision] document recognized ${text.length} chars in ${Date.now() - t0}ms via ${model}`);
   if (emit) emit('ui_event', { type: 'vision_subagent_done', length: text.length, elapsed_ms: Date.now() - t0 });
   return text;
