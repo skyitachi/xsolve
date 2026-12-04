@@ -1,0 +1,14 @@
+backend/vision.js
+  h_5a1c62fd74efa2 755-758,801-812,814-843
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "de73923bf9204f6357311ea247617949230e006d",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
