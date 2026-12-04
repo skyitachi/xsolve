@@ -1,0 +1,23 @@
+.claude/agents/backend-owner.md
+  s_cb58d5c26b08e1::t_73ef34d7f566ed 1-34
+.claude/agents/macos-owner.md
+  s_cb58d5c26b08e1::t_ee40d24aeddfe4 1-35
+.claude/agents/web-owner.md
+  s_cb58d5c26b08e1::t_dfbafa0b67cb93 1-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9f4f48d6e749fae833e058a2f02484c9e8250df4",
+  "prompts": {},
+  "sessions": {
+    "s_cb58d5c26b08e1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ca7caa87-8560-4f77-bef1-3d165e9e8f63",
+        "model": "unknown"
+      },
+      "human_author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
