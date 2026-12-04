@@ -1,0 +1,24 @@
+backend/app.js
+  h_5a1c62fd74efa2 218
+backend/controllers/problemController.js
+  h_5a1c62fd74efa2 12,16-17,22-25
+backend/db.js
+  h_5a1c62fd74efa2 582-587,593
+frontend/js/dialogs.js
+  h_5a1c62fd74efa2 261-265
+frontend/js/problem.js
+  h_5a1c62fd74efa2 248-251
+frontend/sw.js
+  h_5a1c62fd74efa2 12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e0eb60df5a5da4c2ee5d785c1e699de84fd1f0e7",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
