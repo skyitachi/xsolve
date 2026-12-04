@@ -370,7 +370,7 @@ async function runTurn(userText, opts = {}) {
   let streamAborted = false;
   _abortController = new AbortController();
   try {
-    const hasMedia = opts.image || opts.audio;
+    const hasMedia = opts.image || opts.audio || opts.fileId;
     AiStatus.begin(hasMedia ? "正在上传媒体…" : "思考中…");
     await syncScratchToServer();
 
@@ -379,6 +379,7 @@ async function runTurn(userText, opts = {}) {
       message: userText,
       image: opts.image || null,
       audio: opts.audio || null,
+      fileId: opts.fileId || null,
       currentProblemId: currentProblem ? currentProblem.id : null,
       scratchStrokes: state.scratchStrokes.length,
     };
@@ -405,6 +406,7 @@ async function runTurn(userText, opts = {}) {
     }
     if (opts.image) AiStatus.tick("模型识别图片中…", "thinking");
     else if (opts.audio) AiStatus.tick("模型识别语音中…", "thinking");
+    else if (opts.fileId) AiStatus.tick("模型解析文档中…", "thinking");
     await readSSE(resp.body, () => { streamDone = true; }, () => { streamAborted = true; });
     if (streamAborted) {
       addSystemMsg("⏹️ 已取消当前回复。");

@@ -16,6 +16,25 @@ var pendingUpload = null; // { dataUrl, mediaType, base64, mode }
 
 var ANSWER_MAX_EDGE = 1280; // 纸面解答不需要太高分辨率
 
+// 支持的文件类型：图片走裁剪识别；文档（PDF/Word/PPT）走文件解析
+var DOCUMENT_TYPES = {
+  "application/pdf": "pdf",
+  "application/msword": "doc",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+  "application/vnd.ms-powerpoint": "ppt",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+};
+function isImageFile(f) {
+  return !!(f && f.type && f.type.startsWith("image/"));
+}
+function isDocumentFile(f) {
+  return !!(f && DOCUMENT_TYPES[f.type]);
+}
+// 文件是否可被「选题」接受（图片或文档）
+function isProblemFile(f) {
+  return isImageFile(f) || isDocumentFile(f);
+}
+
 function fileToDataUrl(file) {
   return new Promise((res, rej) => {
     const r = new FileReader();
@@ -80,6 +99,39 @@ async function ingestImageFile(file, mode) {
   }
 }
 
+// 文档（PDF/Word/PPT）→ 上传拿 file_id → 走文件解析识别出题
+async function ingestDocumentFile(file) {
+  if (!file) return;
+  try {
+    AiStatus.begin("正在上传文档…");
+    const base64 = await new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(String(r.result).split(",")[1] || "");
+      r.onerror = () => rej(new Error("读取文件失败"));
+      r.readAsDataURL(file);
+    });
+    const resp = await fetch("/api/files/upload", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        data: base64,
+        filename: file.name || "document",
+        purpose: "rich_layout_recognition",
+      }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.file_id) {
+      throw new Error(data.error || `HTTP ${resp.status}`);
+    }
+    addUserMsg(`（上传题目文档《${file.name}》，请识别为新题）`);
+    runTurn(PROBLEM_RECOGNIZE_PROMPT.replace("图片", "文档"), { fileId: data.file_id });
+  } catch (err) {
+    const msg = String(err && err.message ? err.message : err);
+    addErrorMsg("文档上传失败: " + msg);
+    AiStatus.error(msg);
+  }
+}
+
 // ---------- 文件选择（拍照 / 相册 各一个 input）----------
 [
   ["#upload-problem-camera", "problem"],
@@ -93,7 +145,13 @@ async function ingestImageFile(file, mode) {
     const file = e.target.files && e.target.files[0];
     // 先清空 value，保证「同一张图连拍两次」也能再次触发 change
     e.target.value = "";
-    if (file) await ingestImageFile(file, mode);
+    if (!file) return;
+    // 文档（PDF/Word/PPT）只能作为题目识别，走文件解析链路
+    if (isDocumentFile(file)) {
+      await ingestDocumentFile(file);
+      return;
+    }
+    await ingestImageFile(file, mode);
   });
 });
 
@@ -101,7 +159,6 @@ async function ingestImageFile(file, mode) {
 function setupDropZone(el, defaultMode, label) {
   if (!el) return;
   let depth = 0;
-  const isImage = (f) => f && f.type && f.type.startsWith("image/");
   const overlay = document.createElement("div");
   overlay.className = "drop-overlay";
   overlay.textContent = `松开鼠标：作为「${label}」上传`;
@@ -133,13 +190,21 @@ function setupDropZone(el, defaultMode, label) {
     depth = 0;
     el.classList.remove("drag-over");
     const file = e.dataTransfer.files && e.dataTransfer.files[0];
-    if (!isImage(file)) {
-      addSystemMsg("⚠️ 请拖入图片文件");
+    if (!isProblemFile(file)) {
+      addSystemMsg("⚠️ 请拖入图片（JPG/PNG）或文档（PDF/Word/PPT）文件");
       return;
     }
     const useAlt = e.shiftKey;
     let mode = defaultMode;
     if (useAlt) mode = defaultMode === "answer" ? "problem" : "answer";
+    // 文档只能作为「题目」识别（解答链路是图片裁剪/缩放，文档不支持）
+    if (isDocumentFile(file)) {
+      if (mode === "answer") {
+        addSystemMsg("⚠️ 文档（PDF/Word/PPT）只能作为题目识别，已按题目处理");
+      }
+      await ingestDocumentFile(file);
+      return;
+    }
     await ingestImageFile(file, mode);
   });
 }
@@ -148,7 +213,7 @@ setupDropZone($(".panel-work"), "answer", "我的解答（按住 Shift 改为题
 setupDropZone(
   $(".panel-problem"),
   "problem",
-  "题目图片（按住 Shift 改为解答）",
+  "题目图片/文档（按住 Shift 改为解答）",
 );
 setupDropZone($(".panel-ai"), "answer", "我的解答（按住 Shift 改为题目）");
 
