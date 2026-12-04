@@ -1,0 +1,20 @@
+frontend/index.html
+  h_5a1c62fd74efa2 155,157
+frontend/js/chat.js
+  h_5a1c62fd74efa2 373,382,409
+frontend/js/upload.js
+  h_5a1c62fd74efa2 19-37,102-134,148-154,193-194,200-207,216
+frontend/sw.js
+  h_5a1c62fd74efa2 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "21a04ffd55b45d636f04d08552c39024e143302d",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
