@@ -1,0 +1,30 @@
+backend/config.js
+  h_5a1c62fd74efa2 160-167
+backend/controllers/sessionController.js
+  h_5a1c62fd74efa2 337-339,344-368,370-372,374,382,391
+backend/mcp-tools.js
+  h_5a1c62fd74efa2 167
+backend/scripts/upgrade-batch-problem.mjs
+  h_5a1c62fd74efa2 1-45
+frontend/index.html
+  h_5a1c62fd74efa2 289-299
+frontend/js/chat.js
+  h_5a1c62fd74efa2 480,493-494,700-701
+frontend/js/dialogs.js
+  h_5a1c62fd74efa2 73-209
+frontend/styles.css
+  h_5a1c62fd74efa2 822-868
+frontend/sw.js
+  h_5a1c62fd74efa2 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e8f366887ea07eed3fea5d10b24552594519aad4",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
