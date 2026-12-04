@@ -1,0 +1,20 @@
+frontend/js/dialogs.js
+  h_5a1c62fd74efa2 11-13,80-82,86-88,90,107-108,112-113,116,125-132
+frontend/sw.js
+  h_5a1c62fd74efa2 10-11
+macos/Sources/XsolveMac/Core/UiEventProbe.swift
+  h_5a1c62fd74efa2 93-108
+macos/Sources/XsolveMac/Features/Tutor/TutorState.swift
+  h_5a1c62fd74efa2 272-274,277-279,896-897,902-903,914-924,928,953,961,981
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "647e58acd2efa502c8b08432efe3caf50bdb4ab5",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
