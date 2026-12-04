@@ -1,0 +1,16 @@
+frontend/index.html
+  h_5a1c62fd74efa2 155-156
+frontend/sw.js
+  h_5a1c62fd74efa2 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "30bb45414b67584286a5780d4c26e34eef51f9f5",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
