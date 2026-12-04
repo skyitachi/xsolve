@@ -344,3 +344,188 @@ export async function runVisionHttp(imageDataUrl, emit, customPrompt, opts = {})
 export function runVisionSubagent(imageDataUrl, emit) {
   return runVisionHttp(imageDataUrl, emit);
 }
+
+// ==========================================================================
+// 文件输入（DeepSeek Files API）：PDF / Word / PPT 上传解析后拿 file_id，
+// 再用 document block 引用给视觉模型识别题面。仅 DeepSeek 官方 API 支持。
+// ==========================================================================
+
+const DOCUMENT_PURPOSES = ['text_recognition', 'rich_layout_recognition'];
+
+/** 文件扩展名 → mediaType（上传 multipart 与 document block 都要用） */
+const DOC_MIME = {
+  pdf: 'application/pdf',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  ppt: 'application/vnd.ms-powerpoint',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
+  webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp', tif: 'image/tiff', tiff: 'image/tiff',
+};
+
+/** 判断给定的视觉 API 是否支持文件输入（目前只有 DeepSeek 官方 API 支持 document block + Files API） */
+export function supportsDocumentInput(baseUrl) {
+  try { return /deepseek\.com$/i.test(new URL(baseUrl || '').hostname); } catch { return false; }
+}
+
+/**
+ * 上传一个文档（PDF/Word/PPT/图片）到 DeepSeek Files API 解析，返回 file_id。
+ * 解析在服务端完成，返回前会阻塞（文档大时可能几十秒，超时由调用方控制）。
+ *
+ * @param {string} base64Data  文件内容（不含 dataURL 前缀）的 base64
+ * @param {string} filename    原始文件名（用于推断 mediaType）
+ * @param {string} purpose     'text_recognition'（纯文本，丢图）| 'rich_layout_recognition'（图文混排，保留图表）
+ * @returns {Promise<{file_id:string, filename:string, purpose:string, media_type:string}>}
+ */
+export async function uploadDocumentFile(base64Data, filename, purpose = 'rich_layout_recognition') {
+  const { baseUrl, apiKey } = getVisionApiConfig();
+  if (!apiKey) throw new Error('未找到 API Key，无法上传文档。');
+
+  if (!supportsDocumentInput(baseUrl)) {
+    throw new Error('当前视觉 API 地址不支持文件输入（需要 DeepSeek 官方 API）。请把 VISION_BASE_URL 设为 https://api.deepseek.com');
+  }
+  if (!DOCUMENT_PURPOSES.includes(purpose)) {
+    throw new Error(`purpose 必须是 ${DOCUMENT_PURPOSES.join(' / ')}`);
+  }
+
+  const ext = (filename.split('.').pop() || '').toLowerCase();
+  const mediaType = DOC_MIME[ext] || 'application/octet-stream';
+  const buf = Buffer.from(base64Data, 'base64');
+  if (buf.length === 0) throw new Error('文件内容为空');
+
+  // 用原生 FormData + Blob 组 multipart（purpose 字段必须放在 file 字段之前）
+  const form = new FormData();
+  form.append('purpose', purpose);
+  form.append('file', new Blob([buf], { type: mediaType }), filename);
+
+  const url = `${baseUrl}/files`;
+  console.log(`[files] POST ${url} name=${filename} size=${buf.length} purpose=${purpose}`);
+
+  const resp = await fetch(url, {
+    method: 'POST',
+    headers: { 'Authorization': `Bearer ${apiKey}` },
+    body: form,
+  });
+  const text = await resp.text();
+  if (!resp.ok) {
+    let detail = text.slice(0, 800);
+    try { const j = JSON.parse(text); detail = j.error?.message || j.message || detail; } catch { /* ignore */ }
+    console.error('[files] upload failed', resp.status, detail.slice(0, 300));
+    throw new Error(`文档上传失败 HTTP ${resp.status}: ${detail}`);
+  }
+  let j;
+  try { j = JSON.parse(text); } catch { throw new Error('文档上传返回非 JSON：' + text.slice(0, 300)); }
+  const fileId = j.id;
+  if (!fileId) throw new Error('文档上传未返回 file_id：' + text.slice(0, 300));
+  console.log(`[files] parsed file_id=${fileId} bytes=${j.bytes}`);
+  return { file_id: fileId, filename: j.filename || filename, purpose: j.purpose || purpose, media_type: mediaType };
+}
+
+/**
+ * 用 file_id 引用一个已解析的文档，调用视觉模型识别题面。
+ * 与 runVisionHttp 同构，只是 content 里用 document block 而非 image block。
+ *
+ * @param {string} fileId  uploadDocumentFile 返回的 file_id
+ * @param {Function} emit  UI 事件推送
+ * @param {string} [customPrompt]  自定义 prompt（默认用题目识别 prompt）
+ * @returns {Promise<string>}  识别文本
+ */
+export async function runVisionDocument(fileId, emit, customPrompt) {
+  const { baseUrl, apiKey } = getVisionApiConfig();
+  if (!apiKey) throw new Error('未找到 API Key。');
+  if (!supportsDocumentInput(baseUrl)) {
+    throw new Error('当前视觉 API 地址不支持文件输入（需要 DeepSeek 官方 API）。');
+  }
+  const apiFormat = resolveApiFormat(baseUrl);
+  const model = resolveVisionModel(apiFormat, baseUrl);
+  if (!model) throw new Error('未指定视觉模型，请设置 VISION_MODEL 或 CLAUDE_MODEL。');
+
+  const sysPrompt = customPrompt || VISION_SUBAGENT_PROMPT;
+  const userPrompt = customPrompt
+    ? '请按指定格式输出识别结果。'
+    : '请识别这份文档中的小学数学题，按指定格式输出。';
+
+  if (emit) emit('ui_event', { type: 'vision_subagent_started', model, format: apiFormat, file: fileId });
+  const t0 = Date.now();
+  const timeoutMs = VISION_TIMEOUT_MS;
+
+  let url, headers, payload;
+  if (apiFormat === 'anthropic') {
+    url = `${baseUrl}/v1/messages`;
+    headers = {
+      'content-type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+      // Messages API 引用 file 需要此 beta 头
+      'anthropic-beta': 'files-api-2025-04-14',
+    };
+    payload = {
+      model, max_tokens: VISION_MAX_TOKENS, system: sysPrompt,
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'document', source: { type: 'file', file_id: fileId } },
+          { type: 'text', text: userPrompt },
+        ],
+      }],
+      thinking: { type: 'disabled' },
+    };
+  } else {
+    // OpenAI 兼容（DeepSeek 的 Chat Completions）：引用已解析文件用 type=file + file_id
+    // （实测 DeepSeek 期望的变体是 `file` 而非 `document`，`document` 会 422）
+    url = /\/v\d+\//.test(baseUrl) ? `${baseUrl}/chat/completions` : `${baseUrl}/v1/chat/completions`;
+    headers = { 'content-type': 'application/json', 'authorization': `Bearer ${apiKey}` };
+    const promptText = sysPrompt + '\n\n' + userPrompt;
+    payload = {
+      model, max_tokens: VISION_MAX_TOKENS,
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'file', file_id: fileId },
+          { type: 'text', text: promptText },
+        ],
+      }],
+    };
+  }
+
+  console.log(`[vision] POST ${url} model=${model} format=${apiFormat} file=${fileId}`);
+
+  let resp, body;
+  const ac = new AbortController();
+  const to = setTimeout(() => ac.abort(), timeoutMs);
+  try {
+    const r = await fetch(url, { method: 'POST', headers, body: JSON.stringify(payload), signal: ac.signal });
+    resp = r; body = await r.text();
+  } catch (e) {
+    clearTimeout(to);
+    const timedOut = ac.signal.aborted;
+    throw new Error(timedOut
+      ? `视觉 API 超时：${timeoutMs}ms 内未返回`
+      : `视觉 API 网络错误: ${e.message}`);
+  } finally { clearTimeout(to); }
+
+  if (!resp.ok) {
+    let detail = body.slice(0, 1500);
+    try { const jj = JSON.parse(body); detail = jj.error?.message || jj.message || detail; } catch { /* ignore */ }
+    console.error('[vision] document HTTP', resp.status, detail.slice(0, 300));
+    throw new Error(`视觉 API HTTP ${resp.status}: ${detail}`);
+  }
+
+  let text = '';
+  try {
+    const j = JSON.parse(body);
+    if (apiFormat === 'anthropic') {
+      for (const block of (j.content || [])) if (block.type === 'text' && block.text) text += block.text;
+    } else {
+      const msg = j.choices?.[0]?.message || {};
+      const c = msg.content;
+      text = Array.isArray(c) ? c.filter(b => b.type === 'text').map(b => b.text).join('') : (c || '');
+    }
+  } catch { text = body; }
+  text = (text || '').replace(/<thinking>[\s\S]*?<\/thinking>/gi, '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+
+  if (!text) throw new Error(`视觉模型没有返回文本内容（model=${model}, file=${fileId}）`);
+  console.log(`[vision] document recognized ${text.length} chars in ${Date.now() - t0}ms via ${model}`);
+  if (emit) emit('ui_event', { type: 'vision_subagent_done', length: text.length, elapsed_ms: Date.now() - t0 });
+  return text;
+}

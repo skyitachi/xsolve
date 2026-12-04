@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { getAllProblems, getProblem, insertProblem, updateProblemFigure, updateChatSession, recordAttempt, insertMemoryFact, getMemoryFacts, getTopicMastery, getAttemptsByTopic, getRecentAttempts, getStudentProfile } from './db.js';
-import { runVisionHttp } from './vision.js';
+import { runVisionHttp, runVisionDocument } from './vision.js';
 import { SCRATCH_VISION_PROMPT } from './config.js';
 import { formatScratchForPrompt, parseScratchResult } from './scratch.js';
 import { compareAnswer, safeCalc, mcpOk, mcpErr } from './utils.js';
@@ -208,14 +208,24 @@ export function buildTutorMcp(session) {
 
       // ========== 视觉识别 ==========
       tool('recognize_problem_image',
-        '识别学生刚上传的题目图片。**主代理看不到图片内容**，必须调用此工具：会启动一个视觉模型子代理做 OCR，返回 TOPIC/TEXT/HAS_FIGURE/FIGURE_DESC 字段。拿到结果后据此 propose_problem；若 HAS_FIGURE=true，propose_problem 时设 figure.type=image 保留原图。',
+        '识别学生刚上传的题目图片或文档（PDF/Word/PPT）。**主代理看不到图片/文件内容**，必须调用此工具：会启动一个视觉模型子代理做 OCR，返回 TOPIC/TEXT/HAS_FIGURE/FIGURE_DESC 字段。拿到结果后据此 propose_problem；若 HAS_FIGURE=true，propose_problem 时设 figure.type=image 保留原图。',
         {},
         async () => {
-          if (!session.lastImage) return mcpErr('没有可识别的图片：请让学生先上传一张题目图片');
+          // 文档/PDF 优先：走 DeepSeek 文件解析的 file_id 引用；否则回退到图片识别
+          if (session.lastFileId) {
+            const t0 = Date.now();
+            try {
+              const text = await runVisionDocument(session.lastFileId, session.emit.bind(session));
+              return mcpOk({ recognized: text, elapsed_ms: Date.now() - t0, source: 'document', model: visionModelDisplay() });
+            } catch (e) {
+              return mcpErr('文档识别失败: ' + (e.message || String(e)));
+            }
+          }
+          if (!session.lastImage) return mcpErr('没有可识别的图片：请让学生先上传一张题目图片或文档');
           const t0 = Date.now();
           try {
             const text = await runVisionHttp(session.lastImage, session.emit.bind(session));
-            return mcpOk({ recognized: text, elapsed_ms: Date.now() - t0, model: visionModelDisplay() });
+            return mcpOk({ recognized: text, elapsed_ms: Date.now() - t0, source: 'image', model: visionModelDisplay() });
           } catch (e) {
             return mcpErr('视觉子代理失败: ' + (e.message || String(e)));
           }

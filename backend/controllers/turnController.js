@@ -56,7 +56,8 @@ export async function handleTurn(req, res) {
   const userMsg = (body.message || '').trim();
   const imgBody = body.image;
   const audioBody = body.audio;
-  if (!userMsg && !imgBody && !audioBody) {
+  const fileIdBody = body.fileId;   // 文档/PDF 选题：已上传解析好的 file_id（DeepSeek Files API）
+  if (!userMsg && !imgBody && !audioBody && !fileIdBody) {
     return res.status(400).json({ error: 'empty message' });
   }
 
@@ -94,7 +95,7 @@ export async function handleTurn(req, res) {
   });
 
   // 发送 user 事件（告知前端消息已接收）
-  sendSSE(res, 'user', { message: userMsg, hasImage: !!imgBody, hasAudio: !!audioBody });
+  sendSSE(res, 'user', { message: userMsg, hasImage: !!imgBody, hasAudio: !!audioBody, hasFile: !!fileIdBody });
 
   // ---- SSE 批量缓冲：content_block_delta 事件高频到达，合并后批量发送以减少交互次数 ----
   let deltaBuffer = [];
@@ -330,6 +331,14 @@ export async function handleTurn(req, res) {
       if (!/recognize_problem_image/.test(effectiveText)) {
         effectiveText += (effectiveText ? '\n\n' : '') +
           '（学生刚刚上传了一张题目图片。你（主代理）看不到图片内容，必须调用 recognize_problem_image 工具识别；不要凭空猜测题面。）';
+      }
+    } else if (fileIdBody) {
+      // 文档/PDF 选题：file_id 已由客户端预先上传解析好，这里直接交给识别工具引用。
+      s.lastFileId = fileIdBody;
+      s.lastImage = null;
+      if (!/recognize_problem_image/.test(effectiveText)) {
+        effectiveText += (effectiveText ? '\n\n' : '') +
+          '（学生刚刚上传了一份题目文档（PDF/Word/PPT）。你（主代理）看不到文件内容，必须调用 recognize_problem_image 工具识别题面；不要凭空猜测。）';
       }
     }
 

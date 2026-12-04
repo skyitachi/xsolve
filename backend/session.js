@@ -205,6 +205,7 @@ export function createSession(opts = {}) {
     pendingDelete: null,
     proposedProblems: [],
     lastImage: null,
+    lastFileId: null,
     queue: createInputQueue(),
     query: null,
     runPromise: null,
@@ -318,6 +319,7 @@ export function restoreSession(id, user) {
     pendingDelete: null,
     proposedProblems: [],
     lastImage: null,
+    lastFileId: null,
     queue: createInputQueue(),
     query: null,
     runPromise: null,
@@ -456,6 +458,7 @@ export async function clearSessionHistory(s) {
   s.pendingDelete = null;
   s.proposedProblems = [];
   s.lastImage = null;
+  s.lastFileId = null;
   s.queue = createInputQueue();
   s.query = null;
   s.closed = false;

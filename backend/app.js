@@ -116,6 +116,7 @@ import {
   resolveTargetStudent,
 } from './middleware/auth.js';
 import { getStartupLogs } from './startup-logs.js';
+import { uploadDocumentFile, supportsDocumentInput } from './vision.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND_DIR = path.join(__dirname, '..', 'frontend');
@@ -196,6 +197,36 @@ export function createApp() {
   // ========== 题目管理（需登录）==========
   app.get('/api/problems', requireAuth, listProblems);
   app.delete('/api/problem/:id', requireAuth, requireAdmin, removeProblem);
+
+  // ========== 文件上传解析（PDF/Word/PPT/图片 → file_id，DeepSeek Files API）==========
+  // 客户端把文件以 base64 传上来（与图片 dataURL 同一套模式，不引入 multipart 解析）。
+  // 服务端转发给 DeepSeek Files API 解析并返回 file_id，供后续 document block 引用。
+  app.post('/api/files/upload', requireAuth, async (req, res) => {
+    try {
+      const { data, filename, mediaType, purpose } = req.body || {};
+      if (!data) return res.status(400).json({ error: '缺少文件内容 data（base64）' });
+      if (!filename) return res.status(400).json({ error: '缺少文件名 filename' });
+
+      // 剥掉可能的 dataURL 前缀（客户端可能传 data:application/pdf;base64,xxx 或纯 base64）
+      const m = String(data).match(/^data:([^;]+);base64,(.*)$/s);
+      const base64 = m ? m[2] : String(data);
+      const detectedType = m ? m[1] : mediaType;
+
+      if (!supportsDocumentInput(process.env.VISION_BASE_URL || process.env.ANTHROPIC_BASE_URL || 'https://api.deepseek.com')) {
+        return res.status(400).json({
+          error: '当前视觉 API 不支持文件输入。请在 .env 里把 VISION_BASE_URL 设为 https://api.deepseek.com 并配置 VISION_API_KEY。',
+        });
+      }
+
+      const p = purpose === 'text_recognition' ? 'text_recognition' : 'rich_layout_recognition';
+      const result = await uploadDocumentFile(base64, filename, p);
+      res.json({ ok: true, ...result });
+    } catch (e) {
+      console.error('[files] upload error:', e.message);
+      res.status(500).json({ error: e.message || '文件上传失败' });
+    }
+  });
+
 
   // ========== 会话列表（需登录）==========
   app.get('/api/sessions', requireAuth, listSessions);
