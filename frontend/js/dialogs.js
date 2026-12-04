@@ -77,7 +77,10 @@ var elBatchCount = $("#batch-count");
 // 缓冲池：SSE 流中连续收到的出题提议先攒在这里，防抖后再一次性弹批量列表
 var pendingBatch = [];
 var batchFlushTimer = null;
-var BATCH_FLUSH_DELAY = 1500; // ms：1.5 秒内没有新题到达，视为这批出完
+// 防抖延迟调长到 15s：模型「出多道题」时逐题调用 propose_problem 的间隔通常 3~10s，
+// 1.5s 太短会导致每道题都提前 flush 成单题弹窗（刷屏）。15s 作为兜底，
+// 正常由 SSE 流结束时的 done 事件统一 flush 合并，流卡住时才靠这个兜底弹出。
+var BATCH_FLUSH_DELAY = 15000; // ms
 
 // 收到一条 problem_proposed：攒进缓冲池，启动/重置防抖定时器
 function bufferProposal(problem) {

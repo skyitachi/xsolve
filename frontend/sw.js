@@ -6,7 +6,8 @@
 //   导航请求                            → network-first，离线回退到缓存的 index.html
 // v3：UI 重写（styles.css 全量替换 + SVG 图标系统 + 深色模式），必须换 key 才能让老客户端拿到新样式
 // v8：批量出题多 agent 架构（chat.js 处理 problems_proposed_batch 批量事件）
-const CACHE = 'xsolve-shell-v8';
+// v9：批量出题防抖 1.5s→15s，修复「出多道题」逐题刷屏（dialogs.js 变更）
+const CACHE = 'xsolve-shell-v9';
 
 const SHELL = [
   '/',

@@ -269,7 +269,10 @@ final class TutorState: ObservableObject {
     // 防抖后一次性弹批量列表（与 Web 端 pendingBatch 语义一致）。
     private var pendingBatch: [ProposedProblem] = []
     private var batchFlushTask: Task<Void, Never>?
-    private static let batchFlushDelay: UInt64 = 1_500_000_000  // 1.5s（纳秒）
+    // 防抖延迟调长到 15s：模型「出多道题」时逐题调用 propose_problem 的间隔通常 3~10s，
+    // 1.5s 太短会导致每道题都提前 flush 成单题弹窗（刷屏）。15s 作为兜底，
+    // 正常由 SSE 流结束时的 done 事件统一 flush 合并，流卡住时才靠这个兜底弹出。
+    private static let batchFlushDelay: UInt64 = 15_000_000_000  // 15s（纳秒）
 
     enum UploadTarget { case problem, answer }
 
