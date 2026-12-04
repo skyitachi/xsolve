@@ -117,6 +117,14 @@ import {
 } from './middleware/auth.js';
 import { getStartupLogs } from './startup-logs.js';
 import { uploadDocumentFile, supportsDocumentInput } from './vision.js';
+import {
+  requestContextMiddleware,
+  errorMiddleware,
+  notFoundMiddleware,
+  getRecentLogs,
+  exporterStats,
+  loggerStats,
+} from './observability/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND_DIR = path.join(__dirname, '..', 'frontend');
@@ -124,6 +132,9 @@ const DIAGRAMS_DIR = path.join(__dirname, '..', 'diagrams');
 
 export function createApp() {
   const app = express();
+
+  // 可观测性必须挂在最前面：body 解析失败（超大 body / 非法 JSON）也要有 traceId 和现场。
+  app.use(requestContextMiddleware());
 
   // 中间件
   app.use(express.json({ limit: '50mb' }));
@@ -152,8 +163,15 @@ export function createApp() {
   app.use('/diagrams', express.static(DIAGRAMS_DIR));
 
   // ========== 启动日志（调试用）==========
-  app.get('/api/logs', (_req, res) => {
-    res.json({ logs: getStartupLogs() });
+  // logs 保持旧结构（前端/自检页可能依赖），recent 是结构化日志（带 traceId，能直接定位现场）
+  app.get('/api/logs', (req, res) => {
+    const limit = Math.min(500, Number(req.query.limit) || 200);
+    const traceId = typeof req.query.traceId === 'string' ? req.query.traceId : undefined;
+    res.json({
+      logs: getStartupLogs(),
+      recent: getRecentLogs({ limit, filter: traceId ? { traceId } : undefined }),
+      stats: { logger: loggerStats(), traces: exporterStats() },
+    });
   });
 
   // ========== 健康检查 ==========
@@ -316,15 +334,10 @@ export function createApp() {
   app.post('/api/wrong-book/photo/commit', ...wb(wbPhotoCommit));
 
   // ========== 404 兜底 ==========
-  app.use((req, res) => {
-    res.status(404).json({ error: 'not found', path: req.path });
-  });
+  app.use(notFoundMiddleware());
 
-  // ========== 全局错误处理 ==========
-  app.use((err, req, res, _next) => {
-    console.error('[express] error:', err);
-    res.status(500).json({ error: err.message || 'internal server error' });
-  });
+  // ========== 全局错误处理（落 incident 现场 + 回传 traceId）==========
+  app.use(errorMiddleware());
 
   return app;
 }

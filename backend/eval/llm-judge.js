@@ -4,6 +4,7 @@
 import { resolveApiFormat } from '../vision.js';
 import { getJudgeApiConfig } from '../api-config.js';
 import { insertEvalScore, getProblem, getActivePromptVersion, getPromptVersion } from '../db.js';
+import { withGenAiSpan, genAiSystem, setUsage, recordMessage, injectTraceHeaders } from '../observability/index.js';
 
 function getJudgeModel() {
   return process.env.JUDGE_MODEL || process.env.CLAUDE_MODEL || 'claude-sonnet-4-20250514';
@@ -150,25 +151,42 @@ ${problemInfo ? '\n' + problemInfo : ''}
 
   console.log(`[llm-judge] POST ${url} model=${getJudgeModel()} format=${effectiveFormat} turn=${turn.id} prompt_v${turnPromptInfo.version}`);
 
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(payload),
-  });
+  const rawText = await withGenAiSpan(
+    {
+      system: genAiSystem(baseUrl),
+      operation: 'chat',
+      model: getJudgeModel(),
+      maxTokens: 1024,
+      url,
+      tag: 'llm-judge',
+      attributes: { 'xsolve.llm.caller': 'eval/turn-judge', 'xsolve.turn_id': String(turn.id || '') },
+    },
+    async (span) => {
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: injectTraceHeaders(headers),
+        body: JSON.stringify(payload),
+      });
+      span.setAttribute('http.response.status_code', resp.status);
 
-  if (!resp.ok) {
-    const text = await resp.text();
-    throw new Error(`LLM Judge API 错误 ${resp.status}: ${text.slice(0, 200)}`);
-  }
+      if (!resp.ok) {
+        const text = await resp.text();
+        throw new Error(`LLM Judge API 错误 ${resp.status}: ${text.slice(0, 200)}`);
+      }
 
-  const body = await resp.json();
-  let rawText = '';
+      const body = await resp.json();
+      setUsage(span, body.usage || {});
+      if (body.id) span.setAttribute('gen_ai.response.id', String(body.id));
+      const finish = effectiveFormat === 'anthropic' ? body.stop_reason : body.choices?.[0]?.finish_reason;
+      if (finish) span.setAttribute('gen_ai.response.finish_reasons', [String(finish)]);
 
-  if (effectiveFormat === 'anthropic') {
-    rawText = body.content?.[0]?.text || '';
-  } else {
-    rawText = body.choices?.[0]?.message?.content || '';
-  }
+      const text = effectiveFormat === 'anthropic'
+        ? (body.content?.[0]?.text || '')
+        : (body.choices?.[0]?.message?.content || '');
+      recordMessage(span, { role: 'assistant', content: text, finishReason: finish });
+      return text;
+    },
+  );
 
   const parsed = parseJudgeResult(rawText);
 

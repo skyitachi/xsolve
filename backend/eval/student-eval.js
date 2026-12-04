@@ -5,6 +5,7 @@
 import { CLAUDE_MODEL } from '../config.js';
 import { resolveApiFormat } from '../vision.js';
 import { getJudgeApiConfig } from '../api-config.js';
+import { withGenAiSpan, genAiSystem, setUsage, recordMessage, injectTraceHeaders } from '../observability/index.js';
 import {
   getChatTurns, getChatSession, getProblem,
   insertSessionEvalScore, deleteSessionEvalScores,
@@ -163,23 +164,41 @@ async function callLLM(userPrompt, systemPrompt) {
 
   console.log(`[student-eval] POST ${url} model=${JUDGE_MODEL} format=${effectiveFormat}`);
 
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(payload),
-  });
+  return withGenAiSpan(
+    {
+      system: genAiSystem(baseUrl),
+      operation: 'chat',
+      model: JUDGE_MODEL,
+      url,
+      tag: 'student-eval',
+      attributes: { 'xsolve.llm.caller': 'eval/student-eval' },
+    },
+    async (span) => {
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: injectTraceHeaders(headers),
+        body: JSON.stringify(payload),
+      });
+      span.setAttribute('http.response.status_code', resp.status);
 
-  if (!resp.ok) {
-    const text = await resp.text();
-    throw new Error(`Student Eval API 错误 ${resp.status}: ${text.slice(0, 200)}`);
-  }
+      if (!resp.ok) {
+        const text = await resp.text();
+        throw new Error(`Student Eval API 错误 ${resp.status}: ${text.slice(0, 200)}`);
+      }
 
-  const body = await resp.json();
-  if (effectiveFormat === 'anthropic') {
-    return body.content?.[0]?.text || '';
-  } else {
-    return body.choices?.[0]?.message?.content || '';
-  }
+      const body = await resp.json();
+      setUsage(span, body.usage || {});
+      if (body.id) span.setAttribute('gen_ai.response.id', String(body.id));
+      const finish = effectiveFormat === 'anthropic' ? body.stop_reason : body.choices?.[0]?.finish_reason;
+      if (finish) span.setAttribute('gen_ai.response.finish_reasons', [String(finish)]);
+
+      const text = effectiveFormat === 'anthropic'
+        ? (body.content?.[0]?.text || '')
+        : (body.choices?.[0]?.message?.content || '');
+      recordMessage(span, { role: 'assistant', content: text, finishReason: finish });
+      return text;
+    },
+  );
 }
 
 function parseJudgeResult(text) {

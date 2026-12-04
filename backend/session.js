@@ -7,6 +7,17 @@ import { buildSystemPrompt, ALLOWED_TOOLS } from './config.js';
 import { createInputQueue } from './utils.js';
 import { buildSdkEnv } from './api-config.js';
 import { buildMemoryDigest } from './memory/digest.js';
+import {
+  logger,
+  dumpIncident,
+  describeError,
+  startGenAiSpan,
+  setUsage,
+  recordMessage,
+  redactValue,
+  summarizeText,
+  envFingerprint,
+} from './observability/index.js';
 
 // 子进程环境：由 api-config.js 的 buildSdkEnv() 统一构建
 // - 移除 ANTHROPIC_AUTH_TOKEN 避免 settings.json 鉴权冲突
@@ -169,6 +180,315 @@ function formatSdkError(e) {
 /** 查询已终止：turn 入口据此拒绝入队，避免前端无限等待 */
 function markQueryDead(s) { s.queryAlive = false; }
 
+// ================= 可观测性 =================
+// SDK query 是**长驻**的（一个会话可能跨几小时、几十轮），所以不能给 query 本身建一个 span
+// —— OTel 的 span 应该对应「一次用户请求」。做法是：
+//   · turnController 在每轮开始时挂上 turnObs（span + flight），结束时摘掉；
+//   · session 后台循环把 SDK 消息 / stderr / 异常写进 turnObs（没有 turnObs 时写进
+//     session.obs 的环形缓冲，保证 turn 之外的消息 —— 比如 query 启动时的 system init —— 也有痕可查）；
+//   · 崩溃 / resume 自愈这类生命周期事件进 logger + incident。
+
+const SDK_RING_MAX = 60;
+const STDERR_RING_MAX = 40;
+
+function ensureObs(s) {
+  if (!s.obs) {
+    s.obs = {
+      queryStartedAt: Date.now(),
+      queryTag: null,
+      launchCount: 0,
+      resumeUsed: false,
+      recoveryTried: false,
+      recentSdk: [],
+      recentStderr: [],
+      lastError: null,
+    };
+  }
+  return s.obs;
+}
+
+function ringPush(arr, item, max) {
+  arr.push(item);
+  if (arr.length > max) arr.shift();
+}
+
+/** SDK 消息摘要：只留类型与关键字段，不落正文（正文可能含学生作答内容） */
+function summarizeSdkMessage(msg) {
+  const out = { type: msg?.type };
+  if (msg?.subtype) out.subtype = msg.subtype;
+  if (msg?.session_id) out.session_id = msg.session_id;
+  try {
+    out.size = JSON.stringify(msg).length;
+  } catch {
+    out.size = -1;
+  }
+  if (msg?.type === 'assistant' || msg?.type === 'user') {
+    const content = msg.message?.content;
+    if (Array.isArray(content)) {
+      out.blocks = content.map((b) => b?.type).filter(Boolean).slice(0, 8);
+      const tools = content.filter((b) => b?.type === 'tool_use').map((b) => b.name);
+      if (tools.length) out.tools = tools.slice(0, 8);
+      const text = content.filter((b) => b?.type === 'text').map((b) => b.text || '').join('');
+      if (text) out.text = summarizeText(text, { maxLen: 120 });
+    } else if (typeof content === 'string') {
+      out.text = summarizeText(content, { maxLen: 120 });
+    }
+  }
+  if (msg?.type === 'result') {
+    if (msg.subtype) out.result_subtype = msg.subtype;
+    if (msg.usage) out.usage = msg.usage;
+    if (msg.total_cost_usd !== undefined) out.total_cost_usd = msg.total_cost_usd;
+    if (msg.num_turns !== undefined) out.num_turns = msg.num_turns;
+    if (typeof msg.result === 'string') out.result = summarizeText(msg.result, { maxLen: 160 });
+  }
+  if (msg?.type === 'stream_event') {
+    out.event_type = msg.event?.type;
+    if (msg.event?.type === 'content_block_start') {
+      out.block_type = msg.event.content_block?.type;
+      if (msg.event.content_block?.type === 'tool_use') out.tool_name = msg.event.content_block.name;
+    }
+  }
+  if (msg?.type === 'system') {
+    if (msg.model) out.model = msg.model;
+    if (msg.tools) out.tool_count = Array.isArray(msg.tools) ? msg.tools.length : undefined;
+    if (msg.mcp_servers) out.mcp_servers = Array.isArray(msg.mcp_servers) ? msg.mcp_servers.map((m) => m?.name) : undefined;
+  }
+  return out;
+}
+
+/** 记录一条 SDK 消息（turn 内 → flight + span event；turn 外 → 环形缓冲） */
+function recordSdkMessage(s, msg) {
+  const summary = summarizeSdkMessage(msg);
+  const obs = ensureObs(s);
+  ringPush(obs.recentSdk, { t: Date.now(), ...summary }, SDK_RING_MAX);
+
+  const turnObs = s.turnObs;
+  if (turnObs?.flight) turnObs.flight.record('sdk_message', summary);
+
+  // span 事件只记关键节点，避免 stream_event 的 delta 把 span 撑爆
+  if (turnObs?.span) {
+    const span = turnObs.span;
+    if (msg?.type === 'assistant' || msg?.type === 'user') {
+      const content = msg.message?.content;
+      const text = Array.isArray(content)
+        ? content.filter((b) => b?.type === 'text').map((b) => b.text || '').join('')
+        : typeof content === 'string' ? content : '';
+      if (text) recordMessage(span, { role: msg.type === 'assistant' ? 'assistant' : 'user', content: text });
+      const tools = Array.isArray(content) ? content.filter((b) => b?.type === 'tool_use') : [];
+      for (const t of tools) {
+        span.addEvent('gen_ai.tool.call', {
+          'gen_ai.tool.name': t.name,
+          'gen_ai.tool.call.id': t.id || '',
+          input: redactValue(t.input || {}, { maxLen: 200, maxDepth: 2 }),
+        });
+      }
+    } else if (msg?.type === 'result') {
+      setUsage(span, msg.usage || {});
+      if (msg.total_cost_usd !== undefined) span.setAttribute('gen_ai.usage.cost_usd', Number(msg.total_cost_usd) || 0);
+      if (msg.num_turns !== undefined) span.setAttribute('xsolve.sdk.num_turns', Number(msg.num_turns) || 0);
+      span.addEvent('gen_ai.choice', {
+        finish_reason: msg.subtype || '',
+        'xsolve.result.len': typeof msg.result === 'string' ? msg.result.length : 0,
+      });
+    } else if (msg?.type === 'system' && msg?.subtype !== 'thinking_tokens') {
+      span.addEvent('xsolve.sdk.system', { subtype: msg.subtype || '', model: msg.model || '' });
+    }
+  }
+  return summary;
+}
+
+function recordStderr(s, text) {
+  const obs = ensureObs(s);
+  ringPush(obs.recentStderr, { t: Date.now(), text: text.slice(0, 500) }, STDERR_RING_MAX);
+  if (s.turnObs?.flight) s.turnObs.flight.record('sdk_stderr', { text: text.slice(0, 500) });
+}
+
+/** 会话快照：出错时最关键的「当时这个会话处于什么状态」 */
+function sessionSnapshot(s) {
+  const obs = ensureObs(s);
+  return {
+    id: s.id,
+    mode: s.mode,
+    userId: s.userId,
+    studentId: s.studentId,
+    sdkSessionId: s.sdkSessionId,
+    queryAlive: s.queryAlive,
+    closed: s.closed,
+    promptVersionId: s.promptVersionId,
+    currentProblemId: s.currentProblemId,
+    turnProblemId: s.turnProblemId,
+    scratch: {
+      strokes: s.scratchStrokes,
+      hasImage: !!s.scratchImage,
+      revision: s.scratchRevision,
+      ocrCached: !!s.scratchOcr,
+      ocrRevision: s.scratchOcrRevision,
+    },
+    batchProposed: s.batchProposed,
+    lastFileId: s.lastFileId,
+    hasLastImage: !!s.lastImage,
+    queuePending: typeof s.queue?.size === 'number' ? s.queue.size : undefined,
+    sdk: {
+      queryTag: obs.queryTag,
+      launchCount: obs.launchCount,
+      resumeUsed: obs.resumeUsed,
+      recoveryTried: obs.recoveryTried,
+      queryUptimeMs: Date.now() - obs.queryStartedAt,
+      recentSdk: obs.recentSdk.slice(-25),
+      recentStderr: obs.recentStderr.slice(-15),
+      lastError: obs.lastError,
+    },
+  };
+}
+
+/** 把一轮 turn 的 span / flight 挂到 session 上（turnController 调用） */
+export function setTurnObs(s, turnObs) {
+  if (!s) return;
+  s.turnObs = turnObs;
+}
+
+/**
+ * 构造并启动一个 SDK query（含后台消息循环与埋点）。
+ * 原本 createSession / restoreSession / clearSessionHistory / abortTurn 各自复制了一份
+ * query() + for-await 循环，四处都要改埋点、很容易漏 —— 统一收敛到这里。
+ *
+ * @param {object} s session
+ * @param {{useResume?: boolean, tag?: string}} opts
+ */
+function startQuery(s, { useResume = false, tag = 'create' } = {}) {
+  const obs = ensureObs(s);
+  obs.queryTag = tag;
+  obs.launchCount++;
+  obs.resumeUsed = !!(useResume && s.sdkSessionId);
+  obs.queryStartedAt = Date.now();
+
+  let stderrSawResumeFailure = false;
+  let delivered = 0;
+
+  const tutorMcp = buildTutorMcp(s);
+  const promptInfo = resolveSystemPrompt(s.mode, s.id, s.studentId);
+  s.promptVersionId = promptInfo.versionId;
+
+  const resumeOpts = useResume && s.sdkSessionId ? { resume: s.sdkSessionId } : {};
+
+  const q = query({
+    prompt: s.queue.iterable(),
+    options: {
+      systemPrompt: promptInfo.content,
+      mcpServers: { tutor: tutorMcp },
+      tools: [],
+      allowedTools: ALLOWED_TOOLS,
+      permissionMode: 'bypassPermissions',
+      settingSources: ['project'],        // 不读 ~/.claude/settings.json，避免其 ANTHROPIC_AUTH_TOKEN 干扰 .env
+      includePartialMessages: true,
+      // 捕获 Claude Code 子进程的 stderr，避免真实错误被 SDK 默认吞掉（默认为 "ignore"）
+      stderr: (data) => {
+        const text = (typeof data === 'string' ? data : data.toString()).trimEnd();
+        if (!text) return;
+        if (RESUME_FAILURE_RE.test(text)) stderrSawResumeFailure = true;
+        recordStderr(s, text);
+        logger.error('[claude-code] stderr', { component: 'sdk', sessionId: s.id, text: text.slice(0, 500) });
+      },
+      ...(process.env.CLAUDE_MODEL ? { model: process.env.CLAUDE_MODEL } : {}),
+      ...resumeOpts,
+      env: buildChildEnv(),
+    },
+  });
+  s.query = q;
+  s.queryAlive = true;
+
+  logger.info('sdk_query_started', {
+    component: 'sdk',
+    sessionId: s.id,
+    tag,
+    resume: !!resumeOpts.resume,
+    model: process.env.CLAUDE_MODEL || '(sdk default)',
+    prompt_len: promptInfo.content.length,
+    prompt_version_id: promptInfo.versionId,
+    allowed_tools: ALLOWED_TOOLS.length,
+  });
+  if (s.turnObs?.flight) {
+    s.turnObs.flight.record('sdk_query_started', {
+      tag,
+      resume: !!resumeOpts.resume,
+      prompt: summarizeText(promptInfo.content, { maxLen: 120 }),
+    });
+  }
+
+  const runPromise = (async () => {
+    try {
+      for await (const msg of q) {
+        if (s.closed) break;
+        delivered++;
+        captureSdkSessionId(s, msg);
+        recordSdkMessage(s, msg);
+        s.emit('sdk_message', msg);
+      }
+      markQueryDead(s);
+      logger.info('sdk_query_ended', { component: 'sdk', sessionId: s.id, tag, delivered });
+      s.emit('done', {});
+    } catch (e) {
+      const errMsg = e?.message || String(e || '');
+      // resume 指向的本地会话文件被清理时，CLI 在 stderr 报「No conversation found」，
+      // 而 SDK 抛出的常常是空对象（[sdk error] {}）—— 两种信号都要认；
+      // 「用了 resume 且一条消息都没产出就崩」也按 resume 失败兜底。
+      const resumeFailed = stderrSawResumeFailure
+        || RESUME_FAILURE_RE.test(errMsg)
+        || (useResume && delivered === 0);
+
+      if (useResume && !obs.recoveryTried && resumeFailed && !s.closed) {
+        obs.recoveryTried = true;
+        logger.warn('sdk_resume_recovery', {
+          component: 'sdk',
+          sessionId: s.id,
+          tag,
+          stderr_saw_resume_failure: stderrSawResumeFailure,
+          delivered,
+          err: describeError(e),
+        });
+        if (s.turnObs?.flight) s.turnObs.flight.record('sdk_resume_recovery', { delivered, stderr_saw_resume_failure: stderrSawResumeFailure });
+        s.sdkSessionId = null;
+        try { updateChatSession(s.id, { sdk_session_id: null }); } catch { /* ignore */ }
+        // 旧 query 已消费过 queue 的迭代器，换一个新的避免消息送进已死的 Promise
+        try { q && q.close && q.close(); } catch { /* ignore */ }
+        try { s.queue.close(); } catch { /* ignore */ }
+        s.queue = createInputQueue();
+        // 不发 error/done：这是内部自愈，订阅者（若有）继续等正常回复
+        startQuery(s, { useResume: false, tag: `${tag}:recovery` });
+        return;
+      }
+
+      markQueryDead(s);
+      obs.lastError = { t: Date.now(), ...describeError(e) };
+      logger.error('sdk_error', {
+        component: 'sdk',
+        sessionId: s.id,
+        tag,
+        delivered,
+        stderr_saw_resume_failure: stderrSawResumeFailure,
+        err: e,
+      });
+      if (s.turnObs?.flight) {
+        s.turnObs.flight.recordError(e, { where: 'sdk_query_loop', delivered, tag });
+      }
+      // SDK 崩了是「需要事后还原现场」的头号场景：整段 timeline + 会话快照 + 环境指纹一起落盘
+      dumpIncident('sdk_query_error', {
+        err: e,
+        flight: s.turnObs?.flight || null,
+        session: sessionSnapshot(s),
+        summary: `SDK query 崩溃（tag=${tag}, delivered=${delivered}）`,
+      });
+      s.emit('error', { message: formatSdkError(e) });
+      s.emit('done', {});
+    }
+  })();
+
+  s.runPromise = runPromise;
+  return runPromise;
+}
+
+export { sessionSnapshot, recordSdkMessage, recordStderr, envFingerprint };
+
 /**
  * 创建一个 SDK 驱动的 session
  * @param {object} opts - { user, studentId, mode }
@@ -222,52 +542,8 @@ export function createSession(opts = {}) {
     subscribe(fn) { subscribers.add(fn); return () => subscribers.delete(fn); }
   };
 
-  // 注册 MCP 工具集
-  const tutorMcp = buildTutorMcp(session);
-
-  // 从 DB 获取活跃 prompt
-  const promptInfo = resolveSystemPrompt(mode, id, session.studentId);
-  session.promptVersionId = promptInfo.versionId;
-
-  session.query = query({
-    prompt: session.queue.iterable(),
-    options: {
-      systemPrompt: promptInfo.content,
-      mcpServers: { tutor: tutorMcp },
-      tools: [],
-      allowedTools: ALLOWED_TOOLS,
-      permissionMode: 'bypassPermissions',
-      settingSources: ['project'],        // 不读 ~/.claude/settings.json，避免其 ANTHROPIC_AUTH_TOKEN 干扰 .env
-      includePartialMessages: true,
-      // 捕获 Claude Code 子进程的 stderr，避免真实错误被 SDK 默认吞掉（默认为 "ignore"）
-      stderr: (data) => {
-        const text = (typeof data === 'string' ? data : data.toString()).trimEnd();
-        if (text) console.error('[claude-code]', text);
-      },
-      ...(process.env.CLAUDE_MODEL ? { model: process.env.CLAUDE_MODEL } : {}),
-      env: buildChildEnv()
-    }
-  });
-  session.queryAlive = true;
-
-  // 后台循环：把 SDK 消息推给当前订阅者
-  session.runPromise = (async () => {
-    try {
-      for await (const msg of session.query) {
-        if (session.closed) break;
-        captureSdkSessionId(session, msg);
-        session.emit('sdk_message', msg);
-      }
-      // 正常结束后发 done（安全网：确保即使 result 消息未到达，订阅者也能收到 done）
-      markQueryDead(session);
-      session.emit('done', {});
-    } catch (e) {
-      markQueryDead(session);
-      console.error('[sdk error]', e);
-      session.emit('error', { message: formatSdkError(e) });
-      session.emit('done', {});
-    }
-  })();
+  // 启动 SDK query（含后台消息循环、resume 自愈与埋点）
+  startQuery(session, { tag: 'create' });
 
   sessions.set(id, session);
 
@@ -337,91 +613,11 @@ export function restoreSession(id, user) {
     subscribe(fn) { subscribers.add(fn); return () => subscribers.delete(fn); }
   };
 
-  // 自愈只允许一次：配置本身有问题时（如 Key 失效）不能无限重启子进程。
-  let recoveryTried = false;
-
-  /**
-   * 启动（或重启）底层 SDK 查询。
-   * useResume=true 时带上 DB 里的 sdkSessionId；resume 失败会自动降级为
-   * 「不带历史」重启一次 —— 本地会话文件被清理是常见情况，不该让整个会话静默死掉。
-   */
-  function launch(useResume) {
-    let stderrSawResumeFailure = false;
-    let delivered = 0;
-
-    const tutorMcp = buildTutorMcp(session);
-    const promptInfo = resolveSystemPrompt(mode, id, session.studentId);
-    session.promptVersionId = promptInfo.versionId;
-
-    const resumeOpts = useResume && session.sdkSessionId
-      ? { resume: session.sdkSessionId }
-      : {};
-
-    session.query = query({
-      prompt: session.queue.iterable(),
-      options: {
-        systemPrompt: promptInfo.content,
-        mcpServers: { tutor: tutorMcp },
-        tools: [],
-        allowedTools: ALLOWED_TOOLS,
-        permissionMode: 'bypassPermissions',
-        settingSources: ['project'],        // 不读 ~/.claude/settings.json，避免其 ANTHROPIC_AUTH_TOKEN 干扰 .env
-        includePartialMessages: true,
-        stderr: (data) => {
-          const text = (typeof data === 'string' ? data : data.toString()).trimEnd();
-          if (!text) return;
-          if (RESUME_FAILURE_RE.test(text)) stderrSawResumeFailure = true;
-          console.error('[claude-code]', text);
-        },
-        ...(process.env.CLAUDE_MODEL ? { model: process.env.CLAUDE_MODEL } : {}),
-        ...resumeOpts,
-        env: buildChildEnv()
-      }
-    });
-    session.queryAlive = true;
-
-    session.runPromise = (async () => {
-      try {
-        for await (const msg of session.query) {
-          if (session.closed) break;
-          delivered++;
-          captureSdkSessionId(session, msg);
-          session.emit('sdk_message', msg);
-        }
-        markQueryDead(session);
-        session.emit('done', {});
-      } catch (e) {
-        const errMsg = e?.message || String(e || '');
-        // resume 指向的本地会话文件被清理时，CLI 在 stderr 报「No conversation found」，
-        // 而 SDK 抛出的常常是空对象（[sdk error] {}）—— 两种信号都要认；
-        // 「用了 resume 且一条消息都没产出就崩」也按 resume 失败兜底。
-        const resumeFailed = stderrSawResumeFailure
-          || RESUME_FAILURE_RE.test(errMsg)
-          || (useResume && delivered === 0);
-
-        if (useResume && !recoveryTried && resumeFailed && !session.closed) {
-          recoveryTried = true;
-          console.warn(`[session] resume 失败（会话 ${id} 的 SDK 历史已丢失），清空 sdk_session_id 并无历史重启`);
-          session.sdkSessionId = null;
-          try { updateChatSession(id, { sdk_session_id: null }); } catch { /* ignore */ }
-          // 旧 query 已消费过 queue 的迭代器，换一个新的避免消息送进已死的 Promise
-          try { session.query && session.query.close && session.query.close(); } catch { /* ignore */ }
-          try { session.queue.close(); } catch { /* ignore */ }
-          session.queue = createInputQueue();
-          // 不发 error/done：这是内部自愈，订阅者（若有）继续等正常回复
-          launch(false);
-          return;
-        }
-
-        markQueryDead(session);
-        console.error('[sdk error]', e);
-        session.emit('error', { message: formatSdkError(e) });
-        session.emit('done', {});
-      }
-    })();
-  }
-
-  launch(!!session.sdkSessionId);
+  // 自愈只允许一次（startQuery 内部用 session.obs.recoveryTried 保证）：
+  // 配置本身有问题时（如 Key 失效）不能无限重启子进程。
+  // useResume=true 时带上 DB 里的 sdkSessionId；resume 失败会自动降级为
+  // 「不带历史」重启一次 —— 本地会话文件被清理是常见情况，不该让整个会话静默死掉。
+  startQuery(session, { useResume: !!session.sdkSessionId, tag: 'restore' });
 
   sessions.set(id, session);
   return session;
@@ -471,48 +667,8 @@ export async function clearSessionHistory(s) {
   s.closed = false;
   s.sdkSessionId = null;  // 清空历史时重置 SDK session，不 resume 旧对话
 
-  // 3. 重新构建 MCP 工具集和 SDK query
-  const tutorMcp = buildTutorMcp(s);
-  const promptInfo = resolveSystemPrompt(s.mode, s.id, s.studentId);
-  s.promptVersionId = promptInfo.versionId;
-
-  s.query = query({
-    prompt: s.queue.iterable(),
-    options: {
-      systemPrompt: promptInfo.content,
-      mcpServers: { tutor: tutorMcp },
-      tools: [],
-      allowedTools: ALLOWED_TOOLS,
-      permissionMode: 'bypassPermissions',
-      settingSources: ['project'],        // 不读 ~/.claude/settings.json，避免其 ANTHROPIC_AUTH_TOKEN 干扰 .env
-      includePartialMessages: true,
-      stderr: (data) => {
-        const text = (typeof data === 'string' ? data : data.toString()).trimEnd();
-        if (text) console.error('[claude-code]', text);
-      },
-      ...(process.env.CLAUDE_MODEL ? { model: process.env.CLAUDE_MODEL } : {}),
-      env: buildChildEnv()
-    }
-  });
-  s.queryAlive = true;
-
-  // 4. 重启后台循环
-  s.runPromise = (async () => {
-    try {
-      for await (const msg of s.query) {
-        if (s.closed) break;
-        captureSdkSessionId(s, msg);
-        s.emit('sdk_message', msg);
-      }
-      markQueryDead(s);
-      s.emit('done', {});
-    } catch (e) {
-      markQueryDead(s);
-      console.error('[sdk error]', e);
-      s.emit('error', { message: formatSdkError(e) });
-      s.emit('done', {});
-    }
-  })();
+  // 3. 重新启动 SDK query（不 resume 旧对话；含后台循环与埋点）
+  startQuery(s, { tag: 'clear' });
 
   return s;
 }
@@ -532,51 +688,11 @@ export async function abortTurn(s) {
   try { s.queue.close(); } catch { /* ignore */ }
   try { s.query && s.query.close && s.query.close(); } catch { /* ignore */ }
 
-  // 3. 重建队列和查询（保留历史，不清空）
+  // 3. 重建队列和查询（保留历史，不清空；含后台循环与埋点）
   s.queue = createInputQueue();
   s.query = null;
 
-  const tutorMcp = buildTutorMcp(s);
-  const promptInfo = resolveSystemPrompt(s.mode, s.id, s.studentId);
-  s.promptVersionId = promptInfo.versionId;
-
-  s.query = query({
-    prompt: s.queue.iterable(),
-    options: {
-      systemPrompt: promptInfo.content,
-      mcpServers: { tutor: tutorMcp },
-      tools: [],
-      allowedTools: ALLOWED_TOOLS,
-      permissionMode: 'bypassPermissions',
-      settingSources: ['project'],        // 不读 ~/.claude/settings.json，避免其 ANTHROPIC_AUTH_TOKEN 干扰 .env
-      includePartialMessages: true,
-      stderr: (data) => {
-        const text = (typeof data === 'string' ? data : data.toString()).trimEnd();
-        if (text) console.error('[claude-code]', text);
-      },
-      ...(process.env.CLAUDE_MODEL ? { model: process.env.CLAUDE_MODEL } : {}),
-      env: buildChildEnv()
-    }
-  });
-  s.queryAlive = true;
-
-  // 4. 重启后台循环
-  s.runPromise = (async () => {
-    try {
-      for await (const msg of s.query) {
-        if (s.closed) break;
-        captureSdkSessionId(s, msg);
-        s.emit('sdk_message', msg);
-      }
-      markQueryDead(s);
-      s.emit('done', {});
-    } catch (e) {
-      markQueryDead(s);
-      console.error('[sdk error after abort]', e);
-      s.emit('error', { message: formatSdkError(e) });
-      s.emit('done', {});
-    }
-  })();
+  startQuery(s, { tag: 'abort' });
 }
 
 /**

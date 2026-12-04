@@ -2,6 +2,7 @@
 // 与 turn-level judge 并行，关注跨 turn 的连续性、适应性和整体效果
 import { resolveApiFormat } from '../vision.js';
 import { getJudgeApiConfig } from '../api-config.js';
+import { withGenAiSpan, genAiSystem, setUsage, recordMessage, injectTraceHeaders } from '../observability/index.js';
 import {
   getChatTurns, getChatSession, getProblem,
   getActivePromptVersion,
@@ -139,24 +140,42 @@ ${conversationSummary}
 
   console.log(`[session-judge] POST ${url} model=${getJudgeModel()} format=${effectiveFormat} session=${sessionId} turns=${turns.length}`);
 
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(payload),
-  });
+  const rawText = await withGenAiSpan(
+    {
+      system: genAiSystem(baseUrl),
+      operation: 'chat',
+      model: getJudgeModel(),
+      maxTokens: 1024,
+      url,
+      tag: 'session-judge',
+      attributes: { 'xsolve.llm.caller': 'eval/session-judge', 'xsolve.session_id': String(sessionId || '') },
+    },
+    async (span) => {
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: injectTraceHeaders(headers),
+        body: JSON.stringify(payload),
+      });
+      span.setAttribute('http.response.status_code', resp.status);
 
-  if (!resp.ok) {
-    const text = await resp.text();
-    throw new Error(`Session Judge API 错误 ${resp.status}: ${text.slice(0, 200)}`);
-  }
+      if (!resp.ok) {
+        const text = await resp.text();
+        throw new Error(`Session Judge API 错误 ${resp.status}: ${text.slice(0, 200)}`);
+      }
 
-  const body = await resp.json();
-  let rawText = '';
-  if (effectiveFormat === 'anthropic') {
-    rawText = body.content?.[0]?.text || '';
-  } else {
-    rawText = body.choices?.[0]?.message?.content || '';
-  }
+      const body = await resp.json();
+      setUsage(span, body.usage || {});
+      if (body.id) span.setAttribute('gen_ai.response.id', String(body.id));
+      const finish = effectiveFormat === 'anthropic' ? body.stop_reason : body.choices?.[0]?.finish_reason;
+      if (finish) span.setAttribute('gen_ai.response.finish_reasons', [String(finish)]);
+
+      const text = effectiveFormat === 'anthropic'
+        ? (body.content?.[0]?.text || '')
+        : (body.choices?.[0]?.message?.content || '');
+      recordMessage(span, { role: 'assistant', content: text, finishReason: finish });
+      return text;
+    },
+  );
 
   const parsed = parseJudgeResult(rawText);
 

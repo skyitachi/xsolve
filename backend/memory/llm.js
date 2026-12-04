@@ -3,6 +3,7 @@
 // 供 consolidate（固化画像）与 compress（会话压缩）复用，避免重复代码。
 import { getJudgeApiConfig } from '../api-config.js';
 import { resolveApiFormat } from '../vision.js';
+import { withGenAiSpan, genAiSystem, setUsage, recordMessage, injectTraceHeaders, logger } from '../observability/index.js';
 
 // 从 LLM 输出里尽力抽出 JSON（容忍 ```json 围栏与前后噪声）
 export function parseJSON(text) {
@@ -58,13 +59,33 @@ export async function callMemoryLLM(userPrompt, systemPrompt, { maxTokens = 1024
 
   console.log(`[${tag}] POST ${url} model=${model} format=${effectiveFormat}`);
 
-  const resp = await fetch(url, { method: 'POST', headers, body: JSON.stringify(payload) });
-  if (!resp.ok) {
-    const text = await resp.text();
-    throw new Error(`[${tag}] API 错误 ${resp.status}: ${text.slice(0, 200)}`);
-  }
-  const body = await resp.json();
-  return effectiveFormat === 'anthropic'
-    ? (body.content?.[0]?.text || '')
-    : (body.choices?.[0]?.message?.content || '');
+  return withGenAiSpan(
+    {
+      system: genAiSystem(baseUrl),
+      operation: 'chat',
+      model,
+      maxTokens,
+      url,
+      tag: `memory:${tag}`,
+      attributes: { 'xsolve.llm.caller': `memory/${tag}` },
+    },
+    async (span) => {
+      const resp = await fetch(url, { method: 'POST', headers: injectTraceHeaders(headers), body: JSON.stringify(payload) });
+      span.setAttribute('http.response.status_code', resp.status);
+      if (!resp.ok) {
+        const text = await resp.text();
+        throw new Error(`[${tag}] API 错误 ${resp.status}: ${text.slice(0, 200)}`);
+      }
+      const body = await resp.json();
+      setUsage(span, body.usage || {});
+      if (body.id) span.setAttribute('gen_ai.response.id', String(body.id));
+      const finish = effectiveFormat === 'anthropic' ? body.stop_reason : body.choices?.[0]?.finish_reason;
+      if (finish) span.setAttribute('gen_ai.response.finish_reasons', [String(finish)]);
+      const text = effectiveFormat === 'anthropic'
+        ? (body.content?.[0]?.text || '')
+        : (body.choices?.[0]?.message?.content || '');
+      recordMessage(span, { role: 'assistant', content: text, finishReason: finish });
+      return text;
+    },
+  );
 }

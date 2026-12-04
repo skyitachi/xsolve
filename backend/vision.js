@@ -4,6 +4,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { VISION_SUBAGENT_PROMPT, VISION_TIMEOUT_MS, VISION_MAX_TOKENS } from './config.js';
+import {
+  logger,
+  withGenAiSpan,
+  withSpan,
+  genAiSystem,
+  setUsage,
+  recordMessage,
+  injectTraceHeaders,
+  note,
+  SPAN_KIND,
+} from './observability/index.js';
 
 // API 配置读取（环境变量 + ~/.claude/settings.json）
 // 视觉子代理的 API_KEY / BASE_URL 可与主对话模型分开配置：
@@ -121,6 +132,51 @@ function resolveVisionModel(apiFormat, baseUrl) {
  * @returns {Promise<string>} 识别结果文本
  */
 export async function runVisionHttp(imageDataUrl, emit, customPrompt, opts = {}) {
+  // 观测包装：真正的实现是 runVisionHttpCore（保持原逻辑不动），
+  // 这里只负责建 GenAI span、把响应诊断（usage / finish_reason / response id）挂上去。
+  const { baseUrl } = getVisionApiConfig();
+  const apiFormat = resolveApiFormat(baseUrl);
+  const model = resolveVisionModel(apiFormat, baseUrl) || 'unknown';
+  const diag = {};
+  const text = await withGenAiSpan(
+    {
+      system: genAiSystem(baseUrl),
+      operation: 'chat',
+      model,
+      maxTokens: VISION_MAX_TOKENS,
+      url: apiFormat === 'anthropic' ? `${baseUrl}/v1/messages` : `${baseUrl}/v1/chat/completions`,
+      timeoutMs: opts.timeoutMs,
+      tag: opts.tag || (customPrompt ? 'scratch-ocr' : 'recognize-image'),
+      parent: opts.parentSpan,
+      attributes: {
+        'xsolve.vision.api_format': apiFormat,
+        'xsolve.vision.has_custom_prompt': !!customPrompt,
+        'xsolve.vision.image_bytes': String(imageDataUrl || '').length,
+      },
+    },
+    async (span) => {
+      const out = await runVisionHttpCore(imageDataUrl, emit, customPrompt, { ...opts, _obsDiag: diag });
+      applyDiag(span, diag, out);
+      return out;
+    },
+  );
+  return text;
+}
+
+/** 把 core 里采集到的响应诊断挂到 span 上 */
+function applyDiag(span, diag, outText) {
+  if (!span) return;
+  if (diag.usage) setUsage(span, diag.usage);
+  if (diag.responseId) span.setAttribute('gen_ai.response.id', String(diag.responseId));
+  if (diag.responseModel) span.setAttribute('gen_ai.response.model', String(diag.responseModel));
+  if (diag.finishReason) span.setAttribute('gen_ai.response.finish_reasons', [String(diag.finishReason)]);
+  if (diag.httpStatus) span.setAttribute('http.response.status_code', Number(diag.httpStatus));
+  if (diag.reasoningChars) span.setAttribute('xsolve.vision.reasoning_chars', Number(diag.reasoningChars));
+  if (typeof outText === 'string' && outText) recordMessage(span, { role: 'assistant', content: outText, finishReason: diag.finishReason });
+}
+
+async function runVisionHttpCore(imageDataUrl, emit, customPrompt, opts = {}) {
+  const diag = opts._obsDiag || null;
   const m = String(imageDataUrl).match(/^data:([^;]+);base64,(.*)$/);
   if (!m) throw new Error('invalid image data url');
   const mediaType = m[1], base64Data = m[2];
@@ -212,21 +268,23 @@ export async function runVisionHttp(imageDataUrl, emit, customPrompt, opts = {})
     const to = setTimeout(() => { timedOut = true; ac.abort(); }, timeoutMs);
     let resp;
     try {
-      resp = await fetch(url, { method: 'POST', headers, body: JSON.stringify(payload), signal: ac.signal });
+      // 注入 W3C traceparent：让网关/上游日志能与我们的 trace 对齐（可用 OBS_INJECT_TRACEPARENT=0 关闭）
+      resp = await fetch(url, { method: 'POST', headers: injectTraceHeaders(headers), body: JSON.stringify(payload), signal: ac.signal });
     } catch (e) {
       if (timedOut || e.name === 'AbortError') {
-        console.error(`[vision] timeout after ${timeoutMs}ms (model=${model})`);
+        logger.error('vision_timeout', { component: 'vision', model, timeout_ms: timeoutMs, url });
         const err = new Error(`视觉 API 超时：${timeoutMs}ms 内未返回（模型 ${model}）`);
         err.code = 'VISION_TIMEOUT';
         throw err;
       }
-      console.error('[vision] network error', e.message);
+      logger.error('vision_network_error', { component: 'vision', model, url, err: e });
       const err = new Error(`视觉 API 网络错误: ${e.message}\n地址: ${baseUrl}, 模型: ${model}`);
       err.code = 'VISION_NETWORK';
       throw err;
     } finally {
       clearTimeout(to);
     }
+    if (diag) diag.httpStatus = resp.status;
     const text = await resp.text();
     return { resp, body: text };
   }
@@ -240,10 +298,16 @@ export async function runVisionHttp(imageDataUrl, emit, customPrompt, opts = {})
     try {
       const j = JSON.parse(body);
       parsed = true;
+      if (diag) {
+        diag.usage = j.usage || null;
+        diag.responseId = j.id || null;
+        diag.responseModel = j.model || null;
+      }
       if (apiFormat === 'anthropic') {
         for (const block of (j.content || [])) {
           if (block.type === 'text' && block.text) text += block.text;
         }
+        finishReason = j.stop_reason || null;
       } else {
         const msg = j.choices?.[0]?.message || {};
         const content = msg.content;
@@ -258,6 +322,10 @@ export async function runVisionHttp(imageDataUrl, emit, customPrompt, opts = {})
       }
     } catch {
       text = body;
+    }
+    if (diag) {
+      diag.finishReason = finishReason;
+      diag.reasoningChars = reasoningChars;
     }
     text = (text || '')
       .replace(/<thinking>[\s\S]*?<\/thinking>/gi, '')
@@ -378,6 +446,29 @@ export function supportsDocumentInput(baseUrl) {
  * @returns {Promise<{file_id:string, filename:string, purpose:string, media_type:string}>}
  */
 export async function uploadDocumentFile(base64Data, filename, purpose = 'rich_layout_recognition') {
+  const { baseUrl } = getVisionApiConfig();
+  // 文件上传不是 LLM 调用，但属于「一次外部依赖请求」，给个 CLIENT span 便于定位耗时与失败
+  return withSpan(
+    `files.upload ${purpose}`,
+    {
+      kind: SPAN_KIND.CLIENT,
+      attributes: {
+        'http.request.method': 'POST',
+        'url.full': `${baseUrl}/files`,
+        'xsolve.file.name': String(filename || '').slice(0, 120),
+        'xsolve.file.purpose': purpose,
+        'xsolve.file.base64_len': String(base64Data || '').length,
+      },
+    },
+    async (span) => {
+      const out = await uploadDocumentFileCore(base64Data, filename, purpose);
+      span.setAttribute('xsolve.file.id', String(out?.file_id || '').slice(0, 40));
+      return out;
+    },
+  );
+}
+
+async function uploadDocumentFileCore(base64Data, filename, purpose = 'rich_layout_recognition') {
   const { baseUrl, apiKey } = getVisionApiConfig();
   if (!apiKey) throw new Error('未找到 API Key，无法上传文档。');
 
@@ -430,7 +521,35 @@ export async function uploadDocumentFile(base64Data, filename, purpose = 'rich_l
  * @param {string} [customPrompt]  自定义 prompt（默认用题目识别 prompt）
  * @returns {Promise<string>}  识别文本
  */
-export async function runVisionDocument(fileId, emit, customPrompt) {
+export async function runVisionDocument(fileId, emit, customPrompt, opts = {}) {
+  const { baseUrl } = getVisionApiConfig();
+  const apiFormat = resolveApiFormat(baseUrl);
+  const model = resolveVisionModel(apiFormat, baseUrl) || 'unknown';
+  const diag = {};
+  return withGenAiSpan(
+    {
+      system: genAiSystem(baseUrl),
+      operation: 'chat',
+      model,
+      maxTokens: VISION_MAX_TOKENS,
+      url: apiFormat === 'anthropic' ? `${baseUrl}/v1/messages` : `${baseUrl}/v1/chat/completions`,
+      timeoutMs: VISION_TIMEOUT_MS,
+      tag: 'recognize-document',
+      parent: opts.parentSpan,
+      attributes: {
+        'xsolve.vision.api_format': apiFormat,
+        'xsolve.vision.file_id': String(fileId || '').slice(0, 40),
+      },
+    },
+    async (span) => {
+      const out = await runVisionDocumentCore(fileId, emit, customPrompt, diag);
+      applyDiag(span, diag, out);
+      return out;
+    },
+  );
+}
+
+async function runVisionDocumentCore(fileId, emit, customPrompt, diag) {
   const { baseUrl, apiKey } = getVisionApiConfig();
   if (!apiKey) throw new Error('未找到 API Key。');
   if (!supportsDocumentInput(baseUrl)) {
@@ -499,8 +618,9 @@ export async function runVisionDocument(fileId, emit, customPrompt) {
     const to = setTimeout(() => ac.abort(), timeoutMs);
     try {
       const body2 = extra ? { ...payload, ...extra } : payload;
-      const r = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body2), signal: ac.signal });
+      const r = await fetch(url, { method: 'POST', headers: injectTraceHeaders(headers), body: JSON.stringify(body2), signal: ac.signal });
       const txt = await r.text();
+      if (diag) diag.httpStatus = r.status;
       return { resp: r, body: txt };
     } catch (e) {
       const timedOut = ac.signal.aborted;
@@ -519,8 +639,14 @@ export async function runVisionDocument(fileId, emit, customPrompt) {
     try {
       const j = JSON.parse(body);
       parsed = true;
+      if (diag) {
+        diag.usage = j.usage || null;
+        diag.responseId = j.id || null;
+        diag.responseModel = j.model || null;
+      }
       if (apiFormat === 'anthropic') {
         for (const block of (j.content || [])) if (block.type === 'text' && block.text) text += block.text;
+        finishReason = j.stop_reason || null;
       } else {
         const msg = j.choices?.[0]?.message || {};
         const c = msg.content;
@@ -529,6 +655,10 @@ export async function runVisionDocument(fileId, emit, customPrompt) {
         reasoningChars = String(msg.reasoning_content || '').length;
       }
     } catch { text = body; }
+    if (diag) {
+      diag.finishReason = finishReason;
+      diag.reasoningChars = reasoningChars;
+    }
     text = (text || '')
       .replace(/<thinking>[\s\S]*?<\/thinking>/gi, '')
       .replace(/<think>[\s\S]*?<\/think>/gi, '')
@@ -743,15 +873,23 @@ function splitTextIntoChunks(text, maxProblems = 6, maxChars = 6000) {
  * @param {Function} emit  UI 事件推送
  * @returns {Promise<Array<{topic,text,answer,hints,figure?}>>}
  */
-export async function runSplitProblems(recognizedText, emit) {
+export async function runSplitProblems(recognizedText, emit, opts = {}) {
+  const obsParent = opts.parentSpan || null;
   const { baseUrl, apiKey } = getVisionApiConfig();
   if (!apiKey) throw new Error('未找到 API Key。');
   const apiFormat = resolveApiFormat(baseUrl);
   const model = resolveVisionModel(apiFormat, baseUrl);
   if (!model) throw new Error('未指定视觉模型，请设置 VISION_MODEL 或 CLAUDE_MODEL。');
 
-  const { SPLIT_PROBLEMS_PROMPT, SPLIT_MAX_TOKENS, SPLIT_TIMEOUT_MS } = await import('./config.js');
+  const {
+    SPLIT_PROBLEMS_PROMPT,
+    getSplitMaxTokens,
+    SPLIT_MAX_TOKENS_FALLBACK,
+    SPLIT_TIMEOUT_MS,
+  } = await import('./config.js');
   const sysPrompt = SPLIT_PROBLEMS_PROMPT;
+  // 运行时读取（管理页可改），不要在这里缓存到模块作用域
+  const splitMaxTokens = getSplitMaxTokens();
   // 拆题是「机械抽取」任务，推理只会把 max_tokens 吃光（NAS 实测：开推理时 8192 tokens
   // 全花在 reasoning 上，content 返回空串、finish_reason=length）。因此**默认关推理**，
   // 需要时用 SPLIT_REASONING=true 显式打开。
@@ -798,40 +936,85 @@ export async function runSplitProblems(recognizedText, emit) {
       };
     }
 
-    /** 真正发一次请求并解析结果 */
+    /** 真正发一次请求并解析结果（每次请求一个 GenAI span） */
     async function post(extra) {
       const payload = extra ? { ...basePayload, ...extra } : basePayload;
-      const ac = new AbortController();
-      const to = setTimeout(() => ac.abort(), SPLIT_TIMEOUT_MS);
-      try {
-        const r = await fetch(url, { method: 'POST', headers, body: JSON.stringify(payload), signal: ac.signal });
-        const body = await r.text();
-        if (!r.ok) {
-          let detail = body.slice(0, 800);
-          try { const jj = JSON.parse(body); detail = jj.error?.message || jj.message || detail; } catch { /* ignore */ }
-          throw new Error(`拆题 API HTTP ${r.status}: ${detail}`);
-        }
-        const out = extractSplitProblems(body, apiFormat);
-        let problems = out.text ? parseSplitArray(out.text) : null;
-        // 被 max_tokens 截断 → 整体 parse 失败 → 救出已完整的对象
-        // （能救几道算几道；是否「拆全」由外层按期望题数校验，不会拿部分当全部）
-        if (!problems && out.text) {
-          const saved = salvageSplitArray(out.text);
-          if (saved && saved.length) {
-            console.warn(`[split] JSON 不完整（疑似截断），抢救出 ${saved.length} 道题`);
-            problems = saved;
+      return withGenAiSpan(
+        {
+          system: genAiSystem(baseUrl),
+          operation: 'chat',
+          model,
+          maxTokens: payload.max_tokens,
+          url,
+          timeoutMs: SPLIT_TIMEOUT_MS,
+          tag: compact ? 'split-compact' : 'split',
+          parent: obsParent,
+          attributes: {
+            'xsolve.split.compact': compact,
+            'xsolve.split.input_chars': text.length,
+            'xsolve.split.no_reasoning': !!extra,
+          },
+        },
+        async (span) => {
+          /** 用指定输出上限发一次并解析 */
+          const send = async (lim) => {
+            const ac = new AbortController();
+            const to = setTimeout(() => ac.abort(), SPLIT_TIMEOUT_MS);
+            try {
+              const bodyPayload = lim === payload.max_tokens ? payload : { ...payload, max_tokens: lim };
+              const r = await fetch(url, { method: 'POST', headers: injectTraceHeaders(headers), body: JSON.stringify(bodyPayload), signal: ac.signal });
+              const body = await r.text();
+              span.setAttribute('http.response.status_code', r.status);
+              if (!r.ok) {
+                let detail = body.slice(0, 800);
+                try { const jj = JSON.parse(body); detail = jj.error?.message || jj.message || detail; } catch { /* ignore */ }
+                const err = new Error(`拆题 API HTTP ${r.status}: ${detail}`);
+                err.httpStatus = r.status;
+                err.detail = detail;
+                throw err;
+              }
+              const out = extractSplitProblems(body, apiFormat);
+              let problems = out.text ? parseSplitArray(out.text) : null;
+              // 被 max_tokens 截断 → 整体 parse 失败 → 救出已完整的对象
+              // （能救几道算几道；是否「拆全」由外层按期望题数校验，不会拿部分当全部）
+              if (!problems && out.text) {
+                const saved = salvageSplitArray(out.text);
+                if (saved && saved.length) {
+                  console.warn(`[split] JSON 不完整（疑似截断），抢救出 ${saved.length} 道题`);
+                  problems = saved;
+                  span.setAttribute('xsolve.split.salvaged', true);
+                }
+              }
+              span.setAttribute('gen_ai.response.finish_reasons', [String(out.finishReason || 'unknown')]);
+              span.setAttribute('xsolve.split.problems', problems ? problems.length : 0);
+              span.setAttribute('xsolve.split.content_len', (out.text || '').length);
+              return {
+                problems,
+                finishReason: out.finishReason,
+                contentLen: (out.text || '').length,
+                tail: (out.text || '').slice(-100).replace(/\s+/g, ' '),
+              };
+            } catch (e) {
+              if (ac.signal.aborted) throw new Error(`拆题 API 超时：${SPLIT_TIMEOUT_MS}ms 内未返回`);
+              throw e;
+            } finally { clearTimeout(to); }
+          };
+
+          try {
+            return await send(payload.max_tokens);
+          } catch (e) {
+            // 「配置值合法但目标模型吃不下」：deepseek-chat 这类模型输出上限只有 8k，
+            // 传 max_tokens=32k 会被 400 拒绝。降档重试一次，别让整份拆题报废。
+            const tooLarge = e.httpStatus === 400
+              && payload.max_tokens > SPLIT_MAX_TOKENS_FALLBACK
+              && /max[_\s-]?tokens|max[_\s-]?output|too large|exceed|maximum/i.test(e.detail || e.message || '');
+            if (!tooLarge) throw new Error(`拆题失败: ${e.message}`);
+            console.warn(`[split] 模型 ${model} 不接受 max_tokens=${payload.max_tokens}（${e.detail || e.message}），自动降到 ${SPLIT_MAX_TOKENS_FALLBACK} 重试`);
+            span.setAttribute('xsolve.split.max_tokens_downgraded', SPLIT_MAX_TOKENS_FALLBACK);
+            return await send(SPLIT_MAX_TOKENS_FALLBACK);
           }
-        }
-        return {
-          problems,
-          finishReason: out.finishReason,
-          contentLen: (out.text || '').length,
-          tail: (out.text || '').slice(-100).replace(/\s+/g, ' '),
-        };
-      } catch (e) {
-        const timedOut = ac.signal.aborted;
-        throw new Error(timedOut ? `拆题 API 超时：${SPLIT_TIMEOUT_MS}ms 内未返回` : `拆题失败: ${e.message}`);
-      } finally { clearTimeout(to); }
+        },
+      );
     }
 
     const res = await post(forceNoReasoning ? noReasoning : null);
@@ -861,7 +1044,7 @@ export async function runSplitProblems(recognizedText, emit) {
   };
 
   const expected = estimateProblemCount(recognizedText);
-  console.log(`[split] model=${model} format=${apiFormat} chars=${recognizedText.length} max_tokens=${SPLIT_MAX_TOKENS} 期望题数≈${expected || '未知'}`);
+  console.log(`[split] model=${model} format=${apiFormat} chars=${recognizedText.length} max_tokens=${splitMaxTokens} 期望题数≈${expected || '未知'}`);
 
   // 完整性判定：拆到的题数达到期望值才算「拆全」。
   // 期望值未知（非标准 OCR 结构）时，只要拿到题就认。
@@ -873,8 +1056,8 @@ export async function runSplitProblems(recognizedText, emit) {
 
   // 第 1 轮：足量 token 整份拆；第 2 轮：token 翻倍 + 要求精简输出（应对超长试卷）
   const rounds = [
-    { label: 'full', maxTokens: SPLIT_MAX_TOKENS, compact: false },
-    { label: 'compact', maxTokens: Math.min(SPLIT_MAX_TOKENS * 2, 16384), compact: true },
+    { label: 'full', maxTokens: splitMaxTokens, compact: false },
+    { label: 'compact', maxTokens: Math.min(splitMaxTokens * 2, 65536), compact: true },
   ];
   for (const r of rounds) {
     try {
@@ -902,7 +1085,7 @@ export async function runSplitProblems(recognizedText, emit) {
     const merged = [];
     for (let i = 0; i < chunks.length; i++) {
       try {
-        const res = await callOnce(chunks[i], { maxTokens: SPLIT_MAX_TOKENS, compact: true });
+        const res = await callOnce(chunks[i], { maxTokens: splitMaxTokens, compact: true });
         if (res.problems?.length) merged.push(...res.problems);
         else console.warn(`[split] 块 ${i + 1}/${chunks.length} 无结果（finish=${res.finishReason ?? '?'}）`);
       } catch (e) {

@@ -1,6 +1,17 @@
 #!/usr/bin/env node
 // 小学 AI 做题助手 后端入口
 import "./env.js"; // 必须最先导入：加载 .env 文件到 process.env
+// 可观测性：结构化日志 + OTel trace。必须尽早初始化，之后的 console.* 都会进结构化日志。
+// （ESM 的静态 import 会先于这里的语句执行，所以其它模块顶层日志进不了 app.jsonl —— 无妨，
+//   业务日志都在请求/会话运行期。）
+import {
+  initObservability,
+  bridgeConsole,
+  logger,
+  shutdownObservability,
+  dumpIncident,
+  exporterStats,
+} from "./observability/index.js";
 import fs from "node:fs";
 import https from "node:https";
 import os from "node:os";
@@ -24,11 +35,29 @@ initSettings();
 
 import { appendLog } from "./startup-logs.js";
 
-// 拦截 console.log / console.error / console.warn
+initObservability();
+bridgeConsole();
+
+// 保留旧的启动日志缓冲（/api/logs 与启动自检页依赖它的 {ts,level,msg} 结构），
+// 与结构化日志并行：appendLog 给老接口，logger 给 app.jsonl，原生输出给终端/Docker。
+const _fmt = (a) => a.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(" ");
 const _log = console.log, _err = console.error, _warn = console.warn;
-console.log = (...a) => { appendLog('info', a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ')); _log(...a); };
-console.error = (...a) => { appendLog('error', a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ')); _err(...a); };
-console.warn = (...a) => { appendLog('warn', a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ')); _warn(...a); };
+console.log = (...a) => { appendLog("info", _fmt(a)); _log(...a); };
+console.error = (...a) => { appendLog("error", _fmt(a)); _err(...a); };
+console.warn = (...a) => { appendLog("warn", _fmt(a)); _warn(...a); };
+
+// ---------- 进程级兜底：任何漏网的异常都要留下现场 ----------
+process.on("unhandledRejection", (reason) => {
+  logger.error("unhandled_rejection", { err: reason });
+  dumpIncident("unhandled_rejection", { err: reason });
+});
+process.on("uncaughtException", (err) => {
+  logger.fatal("uncaught_exception", { err });
+  dumpIncident("uncaught_exception", { err });
+  // 保持「崩溃」语义（不 swallow），但要先让现场落盘再退出；
+  // 直接 rethrow 会在 handler 里再触发一次 uncaughtException。
+  shutdownObservability().finally(() => process.exit(1));
+});
 
 // ---------- 启动配置校验 ----------
 function validateConfig() {
@@ -105,6 +134,13 @@ const server = app.listen(PORT, async () => {
   const cfg = validateConfig();
 
   console.log(`[selflearning] http://localhost:${PORT}`);
+  logger.info("observability_ready", {
+    log_file: exporterStats().filePath || null,
+    trace_file: exporterStats().filePath ? exporterStats().filePath.replace(/app\.jsonl$/, "traces.jsonl") : null,
+    otlp_endpoint: exporterStats().otlpUrl || null,
+    sample_ratio: process.env.OTEL_TRACES_SAMPLE_RATIO || "1",
+    prompt_content_logged: process.env.OBS_LOG_PROMPT_CONTENT === "1",
+  });
   // 说清楚 Key 到底来自哪个变量：之前不管来源一律写 ANTHROPIC_API_KEY，
   // 而实际常见的是 CLAUDE_API_KEY，日志会误导排查方向
   const keySource = process.env.ANTHROPIC_API_KEY
@@ -256,10 +292,19 @@ if (tlsState.tls) {
   );
 }
 
-process.on("SIGINT", async () => {
-  console.log("shutting down...");
-  server.close();
-  if (httpsServer) httpsServer.close();
-  for (const s of sessions.values()) await destroySession(s);
+async function gracefulShutdown(signal) {
+  logger.info("server_shutdown", { signal });
+  try {
+    server.close();
+    if (httpsServer) httpsServer.close();
+    for (const s of sessions.values()) await destroySession(s);
+  } catch (e) {
+    logger.error("shutdown_error", { err: e });
+  }
+  // 把还没导出的 span / 日志刷干净，否则「退出前最后几秒」的事故现场会丢
+  await shutdownObservability();
   process.exit(0);
-});
+}
+
+process.on("SIGINT", () => { void gracefulShutdown("SIGINT"); });
+process.on("SIGTERM", () => { void gracefulShutdown("SIGTERM"); });

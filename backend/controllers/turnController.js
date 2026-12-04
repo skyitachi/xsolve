@@ -1,5 +1,5 @@
 // 对话 turn controller（SSE 流式响应）
-import { sessions, canAccessSession } from '../session.js';
+import { sessions, canAccessSession, setTurnObs, sessionSnapshot } from '../session.js';
 import { insertChatTurn, updateChatSession, getChatTurns, getProblem, recordAttempt, getAttemptStats } from '../db.js';
 import { compareAnswer } from '../utils.js';
 import { judgeTurn } from '../eval/llm-judge.js';
@@ -17,6 +17,20 @@ import {
   SCRATCH_OCR_TIMEOUT_MS,
   SCRATCH_OCR_RETRIES,
 } from '../config.js';
+import {
+  logger,
+  ctx,
+  setContext,
+  runWithContext,
+  getFlight,
+  note,
+  dumpIncident,
+  startGenAiSpan,
+  setUsage,
+  summarizeText,
+  redactValue,
+  STATUS_CODE,
+} from '../observability/index.js';
 
 // 每 N 个 turn 自动触发一次 session 级评估
 const SESSION_EVAL_INTERVAL = 5;
@@ -25,17 +39,23 @@ const SESSION_EVAL_INTERVAL = 5;
 export async function handleTurn(req, res) {
   const id = req.params.id;
   const s = sessions.get(id);
-  if (!s) return res.status(404).json({ error: 'session not found' });
+  if (!s) {
+    logger.warn('turn_rejected', { sessionId: id, reason: 'session_not_found' });
+    return res.status(404).json({ error: 'session not found' });
+  }
   if (!canAccessSession(req.user, s)) {
+    logger.warn('turn_rejected', { sessionId: id, reason: 'forbidden', userId: req.user?.id || null });
     return res.status(403).json({ error: '无权访问该会话' });
   }
   // SDK 查询已经终止（resume 失败 / 鉴权失败 / 子进程崩溃）：此时再入队只会让消息
   // 沉在队列里、SSE 永远不结束，前端表现为「一直分析不出来结果」。明确报错，
   // 让前端能显示失败原因并引导用户新建对话。
   if (s.queryAlive === false) {
+    logger.warn('turn_rejected', { sessionId: id, reason: 'SESSION_QUERY_DEAD', userId: req.user?.id || null });
     return res.status(503).json({
       error: '这个会话的 AI 连接已断开，请点「新建对话」或刷新页面后重试。',
       code: 'SESSION_QUERY_DEAD',
+      traceId: ctx().traceId || null,
     });
   }
 
@@ -70,6 +90,74 @@ export async function handleTurn(req, res) {
   // 在一轮对话进行中也能拿到稳定的锚点。
   const turnProblemId = s.currentProblemId || null;
   s.turnProblemId = turnProblemId;
+
+  // ---------- 可观测性：turn span + 上下文关联 ----------
+  // turn 是「一次用户请求」，所以 span 边界 = 一轮对话（不是整个长驻 SDK query）。
+  // span 挂在 HTTP server span 之下；工具 / 视觉 / judge 的 span 再挂在它之下。
+  const flight = getFlight();
+  const chatModel = process.env.CLAUDE_MODEL || 'claude-agent-sdk';
+  const turnSpan = startGenAiSpan({
+    name: `chat ${chatModel}`,
+    system: 'anthropic',
+    model: chatModel,
+    operation: 'chat',
+    attributes: {
+      'xsolve.session_id': id,
+      'xsolve.mode': s.mode,
+      'xsolve.problem_id': turnProblemId || '',
+      'xsolve.user_id': req.user?.id || '',
+      'xsolve.has_image': !!req.body?.image,
+      'xsolve.has_audio': !!req.body?.audio,
+      'xsolve.has_file': !!req.body?.fileId,
+    },
+  });
+  setContext({
+    sessionId: id,
+    userId: req.user?.id || null,
+    studentId: s.studentId || null,
+    problemId: turnProblemId,
+    span: turnSpan,
+  });
+  setTurnObs(s, { span: turnSpan, flight });
+
+  // ⚠️ SSE 订阅回调、persistTurn、异步落库都运行在 **SDK 后台循环**里，
+  // 不在 HTTP 请求的调用链上 —— AsyncLocalStorage 的上下文在那里已经断了。
+  // 这里先快照一份，回调里用 inObs() 重建，否则日志/incident 会全部丢掉 traceId。
+  const obsCtx = { ...ctx() };
+  const inObs = (fn) => runWithContext(obsCtx, fn);
+
+  // SSE 事件计数（结束时的现场汇总用）
+  res._obsSse = {};
+  const donePayload = () => ({ traceId: obsCtx.traceId || null });
+
+  let turnClosed = false;
+  /** 统一收尾：end span、摘掉 turnObs、汇总日志。幂等。 */
+  function closeTurn(outcome, extra = {}) {
+    if (turnClosed) return;
+    turnClosed = true;
+    try {
+      const durationMs = Date.now() - turnStartTime;
+      setUsage(turnSpan, { input_tokens: inputTokens, output_tokens: outputTokens });
+      turnSpan.setAttribute('xsolve.turn.outcome', outcome);
+      turnSpan.setAttribute('xsolve.turn.duration_ms', durationMs);
+      turnSpan.setAttribute('xsolve.turn.tool_calls', toolCallIndex.size);
+      turnSpan.setAttribute('xsolve.turn.sse_events', JSON.stringify(res._obsSse || {}));
+      if (outcome === 'ok') turnSpan.setStatus(STATUS_CODE.OK);
+      else turnSpan.setStatus(STATUS_CODE.ERROR, outcome);
+      turnSpan.end();
+    } catch { /* 观测失败不影响业务 */ }
+    setTurnObs(s, null);
+    logger.info('turn_finished', {
+      outcome,
+      duration_ms: Date.now() - turnStartTime,
+      input_tokens: inputTokens,
+      output_tokens: outputTokens,
+      tool_calls: [...toolCallIndex.values()].map((t) => t.name),
+      sse_events: res._obsSse || {},
+      ai_text: summarizeText(aiTextAccumulator || '', { maxLen: 80 }),
+      ...extra,
+    });
+  }
 
   // 记录 turn 开始时间
   const turnStartTime = Date.now();
@@ -127,7 +215,8 @@ export async function handleTurn(req, res) {
   }
 
   // session 对象使用自定义 subscribe/unsubscribe 模式（非 EventEmitter）
-  const unsubscribe = s.subscribe((event, data) => {
+  // 回调由 SDK 后台循环触发，用 inObs() 重建请求上下文（否则日志/incident 丢 traceId）
+  const unsubscribe = s.subscribe((event, data) => inObs(() => {
     // 拦截 content_block_delta 事件，批量发送
     if (event === 'sdk_message' &&
         data.type === 'stream_event' &&
@@ -166,6 +255,7 @@ export async function handleTurn(req, res) {
           // 先占位（此时 input 通常为空），完整入参随后由 assistant 消息覆盖
           const key = block.id || ('idx_' + data.event.index);
           toolCallIndex.set(key, { name: block.name, input: block.input || {} });
+          note('tool_use', { name: block.name, id: block.id || null });
         }
       } else if (data.type === 'assistant' && Array.isArray(data.message?.content)) {
         // 完整的 assistant 消息：含每个 tool_use 的完整 input
@@ -173,6 +263,11 @@ export async function handleTurn(req, res) {
           if (block?.type === 'tool_use') {
             const key = block.id || (block.name + ':' + JSON.stringify(block.input || {}));
             toolCallIndex.set(key, { name: block.name, input: block.input || {} });
+            note('tool_use_input', {
+              name: block.name,
+              id: block.id || null,
+              input: redactValue(block.input || {}, { maxLen: 160, maxDepth: 2 }),
+            });
           }
         }
       } else if (data.type === 'stream_event' && data.event?.type === 'message_delta') {
@@ -206,27 +301,38 @@ export async function handleTurn(req, res) {
     if (event === 'sdk_message' && data.type === 'result') {
       connectionClosed = true;
       persistTurn();
-      sendSSE(res, 'done', {});
+      sendSSE(res, 'done', donePayload());
+      closeTurn('ok');
       setImmediate(() => { try { res.end(); } catch { /* ignore */ } });
     } else if (event === 'error') {
       connectionClosed = true;
+      note('turn_error', { message: turnError });
       persistTurn();
-      sendSSE(res, 'done', {});
+      sendSSE(res, 'done', donePayload());
+      closeTurn('error', { error: turnError });
+      dumpIncident('turn_error', {
+        flight,
+        session: sessionSnapshot(s),
+        summary: `turn 失败：${turnError}`,
+      });
       setImmediate(() => { try { res.end(); } catch { /* ignore */ } });
     } else if (event === 'aborted') {
       connectionClosed = true;
+      note('turn_aborted', { reason: 'user_cancelled' });
       persistTurn();
       sendSSE(res, 'aborted', { reason: 'user_cancelled' });
-      sendSSE(res, 'done', {});
+      sendSSE(res, 'done', donePayload());
+      closeTurn('aborted');
       setImmediate(() => { try { res.end(); } catch { /* ignore */ } });
     } else if (event === 'done') {
       // 安全网：SDK 正常结束但未发 result 消息（session.js for await 循环结束后 emit done）
       connectionClosed = true;
       persistTurn();
-      sendSSE(res, 'done', {});
+      sendSSE(res, 'done', donePayload());
+      closeTurn('done_without_result');
       setImmediate(() => { try { res.end(); } catch { /* ignore */ } });
     }
-  });
+  }));
 
   // 持久化 turn 到 DB
   function persistTurn() {
@@ -236,6 +342,11 @@ export async function handleTurn(req, res) {
       const tool_calls = [...toolCallIndex.values()]
         .map(tc => anchorToolCallProblemId(tc, turnProblemId));
       const tool_calls_json = JSON.stringify(tool_calls);
+      note('persist_start', {
+        tool_calls: tool_calls.map((t) => ({ name: t.name, input: redactValue(t.input || {}, { maxLen: 160, maxDepth: 2 }) })),
+        ai_text: summarizeText(ai_message || '', { maxLen: 120 }),
+        error: turnError,
+      });
 
       const turnId = insertChatTurn({
         session_id: s.id,
@@ -257,6 +368,8 @@ export async function handleTurn(req, res) {
       // 记忆落库：把本轮 check_answer 的结果**确定性**写入 student_attempts（无 LLM）。
       // 即使 AI 忘记调用 record_history 工具，答题流水也不会丢。
       autoLogAttempts(s, turnId, tool_calls, turnProblemId, (turnScratch.strokes || 0) > 0);
+      note('persist_done', { turn_id: turnId, duration_ms, input_tokens: inputTokens, output_tokens: outputTokens });
+      setContext({ turnId });
 
       // 如果是第一条 turn，更新 session title
       if (userMsg) {
@@ -278,18 +391,18 @@ export async function handleTurn(req, res) {
           scratch_strokes: turnScratch.strokes || 0,
           scratch_ocr: turnScratch.ocr || null,
         }, s.id, turnProblemId).catch(err => {
-          console.error(`[turn] LLM Judge failed for turn ${turnId}:`, err.message);
+          logger.error('turn_judge_failed', { err, turn_id: turnId });
         });
 
         // 每 SESSION_EVAL_INTERVAL 个 turn 自动触发 session 级评估
         const allTurns = getChatTurns(s.id);
         if (allTurns.length >= 3 && allTurns.length % SESSION_EVAL_INTERVAL === 0) {
           judgeSession(s.id).catch(err => {
-            console.error(`[turn] Session Judge failed for session ${s.id}:`, err.message);
+            logger.error('session_judge_failed', { err, sessionId: s.id });
           });
           // 同时触发学生能力评估
           evalStudent(s.id).catch(err => {
-            console.error(`[turn] Student Eval failed for session ${s.id}:`, err.message);
+            logger.error('student_eval_failed', { err, sessionId: s.id });
           });
         }
 
@@ -299,26 +412,41 @@ export async function handleTurn(req, res) {
           const stats = sid ? getAttemptStats(sid) : { total: 0 };
           if (sid && allTurns.length % MEMORY_CONSOLIDATE_INTERVAL === 0 && stats.total > 0) {
             consolidateStudent(sid).catch(err => {
-              console.error(`[turn] consolidate failed:`, err.message);
+              logger.error('memory_consolidate_failed', { err, studentId: sid });
             });
           }
         } catch (e) {
-          console.error('[turn] consolidate trigger error:', e.message);
+          logger.error('memory_consolidate_trigger_error', { err: e });
         }
 
         // 学生记忆 P1：长会话压缩（turn 数超阈值时把早期轮次滚动摘要，异步不阻塞）
         maybeCompressSession(s.id).catch(err => {
-          console.error(`[turn] compress failed:`, err.message);
+          logger.error('session_compress_failed', { err, sessionId: s.id });
         });
       }
     } catch (e) {
-      console.error('[turn] persist error:', e);
+      // 落库失败是「静默丢数据」的高危场景：必须留下现场（turnId 可能已生成也可能没有）
+      logger.error('turn_persist_error', { err: e, sessionId: s.id });
+      dumpIncident('turn_persist_error', {
+        err: e,
+        flight,
+        session: sessionSnapshot(s),
+        summary: 'turn 落库失败（DB 写入或后续触发异常）',
+      });
     }
   }
 
   // 客户端断开时清理订阅
   let clientGone = false;
-  res.on('close', () => { clientGone = true; unsubscribe(); });
+  res.on('close', () => {
+    clientGone = true;
+    unsubscribe();
+    // SSE 提前断开（用户关页面/网络断）也要收尾，否则 span 永远不 end、turnObs 挂着
+    if (!turnClosed) {
+      note('client_gone', { sse_events: res._obsSse || {} });
+      closeTurn('client_disconnected');
+    }
+  });
 
   // 构造消息内容并入队
   try {
@@ -377,10 +505,30 @@ export async function handleTurn(req, res) {
       }
     }
 
+    // 记录「最终发给模型的到底是什么」—— 出问题时这是最关键的一条现场：
+    // 用户原文 + 系统注入（题目锚点 / 草稿 / 图片提示）拼在一起是什么样。
+    note('prompt', {
+      user_message: summarizeText(userMsg || '', { maxLen: 160 }),
+      effective: summarizeText(effectiveText, { maxLen: 200 }),
+      has_image: !!imgBody,
+      has_audio: !!audioBody,
+      has_file: !!fileIdBody,
+      problem_id: turnProblemId,
+      scratch: {
+        strokes: turnScratch.strokes,
+        ocr: turnScratch.ocr ? summarizeText(turnScratch.ocr, { maxLen: 120 }) : null,
+        skipped: turnScratch.skipped || null,
+        cached: !!turnScratch.cached,
+        error: turnScratch.error || null,
+      },
+    });
+
     // 草稿自动识别是异步的（最长 SCRATCH_OCR_TIMEOUT_MS），期间客户端可能已经离开。
     // 离开后没有订阅者，这一轮即使跑了也无人接收、不会被落库 —— 直接不入队，省掉一次模型调用。
     if (clientGone) {
-      console.warn('[turn] 客户端在草稿识别期间断开，本轮不入队');
+      logger.warn('turn_skipped_client_gone', { sessionId: s.id, phase: 'scratch_recognition' });
+      note('skipped', { reason: 'client_gone_during_scratch' });
+      closeTurn('client_gone');
       return;
     }
 
@@ -393,7 +541,8 @@ export async function handleTurn(req, res) {
     }
     if (content.length === 0) {
       sendSSE(res, 'error', { message: '消息内容为空' });
-      sendSSE(res, 'done', {});
+      sendSSE(res, 'done', donePayload());
+      closeTurn('empty_content');
       setImmediate(() => { try { res.end(); } catch { /* ignore */ } });
       return;
     }
@@ -405,9 +554,19 @@ export async function handleTurn(req, res) {
       parent_tool_use_id: null,
       session_id: s.id,
     });
+    note('enqueued', { content_blocks: content.length, queue_pending: typeof s.queue?.size === 'number' ? s.queue.size : undefined });
   } catch (e) {
-    sendSSE(res, 'error', { message: '消息入队失败: ' + (e.message || String(e)) });
-    sendSSE(res, 'done', {});
+    logger.error('turn_enqueue_error', { err: e, sessionId: s.id });
+    note('error', { err: e, where: 'enqueue' });
+    sendSSE(res, 'error', { message: '消息入队失败: ' + (e.message || String(e)), traceId: obsCtx.traceId || null });
+    sendSSE(res, 'done', donePayload());
+    closeTurn('enqueue_error');
+    dumpIncident('turn_enqueue_error', {
+      err: e,
+      flight,
+      session: sessionSnapshot(s),
+      summary: '消息入队失败（构造 prompt / 草稿识别阶段抛错）',
+    });
     setImmediate(() => { try { res.end(); } catch { /* ignore */ } });
   }
 }
@@ -451,7 +610,7 @@ function autoLogAttempts(session, turnId, toolCalls, turnProblemId, hadScratch) 
         had_scratch: !!hadScratch,
       });
     } catch (e) {
-      console.error('[turn] auto attempt log failed:', e.message);
+      logger.error('auto_attempt_log_failed', { err: e, studentId, problem_id: pid });
     }
   }
 }
@@ -505,7 +664,14 @@ export async function ensureTurnScratch(session, deps = {}) {
       return { strokes, ocr };
     } catch (e) {
       lastErr = e;
-      console.error(`[turn] 草稿自动识别失败 (第 ${i + 1}/${attempts} 次):`, e.message || String(e));
+      logger.warn('scratch_ocr_failed', {
+        sessionId: session.id,
+        attempt: i + 1,
+        attempts,
+        elapsed_ms: Date.now() - t0,
+        err: e,
+      });
+      note('scratch_ocr_failed', { attempt: i + 1, attempts, err: e });
     }
   }
   session.emit('ui_event', { type: 'scratch_recognition_done', auto: true, failed: true });
@@ -514,6 +680,9 @@ export async function ensureTurnScratch(session, deps = {}) {
 
 function sendSSE(res, event, data) {
   try {
+    // 统计每种事件发了多少条：turn 结束时写进 span / 日志，
+    // 「前端说没收到回复」时能立刻看出服务端到底发出去了没有
+    if (res._obsSse) res._obsSse[event] = (res._obsSse[event] || 0) + 1;
     res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   } catch {
     /* ignore */

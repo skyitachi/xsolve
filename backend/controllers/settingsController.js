@@ -2,6 +2,7 @@
 import { getEffectiveSettings, applySettings, testConnection } from '../settings.js';
 import { getChatApiConfig, getJudgeApiConfig, isOfficialAnthropic } from '../api-config.js';
 import { getVisionApiConfig, resolveApiFormat } from '../vision.js';
+import { SPLIT_MAX_TOKENS_MIN, SPLIT_MAX_TOKENS_MAX, SPLIT_MAX_TOKENS_DEFAULT } from '../config.js';
 
 // GET /api/settings — 当前有效配置（API Key 已脱敏）
 export function getSettings(_req, res) {
@@ -15,6 +16,7 @@ export function updateSettings(req, res) {
     chatApiKey, chatBaseUrl, chatModel,
     visionApiKey, visionBaseUrl, visionModel,
     judgeApiKey, judgeBaseUrl, judgeModel,
+    splitMaxTokens,
   } = req.body || {};
 
   // 基本校验：所有 Base URL 字段
@@ -32,11 +34,29 @@ export function updateSettings(req, res) {
     }
   }
 
+  // 拆题输出上限：只接受整数，避免存进半截值让 parseInt 静默降级
+  let splitVal;
+  if (splitMaxTokens !== undefined) {
+    const raw = String(splitMaxTokens).trim();
+    if (raw !== '') {
+      const n = Number(raw);
+      if (!Number.isInteger(n) || n < SPLIT_MAX_TOKENS_MIN || n > SPLIT_MAX_TOKENS_MAX) {
+        return res.status(400).json({
+          error: `拆题输出上限需为 ${SPLIT_MAX_TOKENS_MIN}~${SPLIT_MAX_TOKENS_MAX} 之间的整数（默认 ${SPLIT_MAX_TOKENS_DEFAULT}）`,
+        });
+      }
+      splitVal = n;
+    } else {
+      splitVal = ''; // 清空 = 回退 .env / 默认值
+    }
+  }
+
   const effective = applySettings({
     commonApiKey, commonBaseUrl,
     chatApiKey, chatBaseUrl, chatModel,
     visionApiKey, visionBaseUrl, visionModel,
     judgeApiKey, judgeBaseUrl, judgeModel,
+    splitMaxTokens: splitVal,
   });
   res.json({ ok: true, message: '配置已保存', settings: effective });
 }

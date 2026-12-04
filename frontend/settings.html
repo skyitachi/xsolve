@@ -41,7 +41,7 @@ h1 { font-size: 1.4rem; font-weight: 700; }
 .field:last-child { margin-bottom: 0; }
 .field label { display: flex; align-items: center; gap: 0.4rem; font-weight: 600; font-size: 13.5px; margin-bottom: 0.4rem; }
 .field .hint { font-weight: 400; font-size: 12px; color: #8b8b9a; }
-.field input[type="text"], .field input[type="password"] {
+.field input[type="text"], .field input[type="password"], .field input[type="number"] {
   width: 100%; padding: 0.6rem 0.75rem; border: 1px solid #ddd; border-radius: 8px;
   font-size: 13.5px; font-family: "SF Mono", "Fira Code", Menlo, monospace;
 }
@@ -196,6 +196,22 @@ h1 { font-size: 1.4rem; font-weight: 700; }
     </div>
   </div>
 
+  <!-- 拆题子代理 -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-icon">🧩</span>
+      <span class="card-title">拆题子代理</span>
+    </div>
+    <p class="card-desc">拍照批量出题时，把识别全文拆成题目数组使用（复用视觉模型的 API 配置）。</p>
+
+    <div class="field">
+      <label>输出上限 <span class="hint">SPLIT_MAX_TOKENS（tokens，默认 32768）</span></label>
+      <input type="number" id="split-max-tokens" min="1024" max="262144" step="1024" placeholder="32768" autocomplete="off" />
+      <div class="current-val" id="split-max-tokens-current"></div>
+    </div>
+    <p class="card-desc" style="margin:0.6rem 0 0">15 题左右约需 6~8k；给小了会在 JSON 中途截断，整份拆题报废。目标模型自身上限更小时（如 deepseek-chat 8k）会自动降档重试。</p>
+  </div>
+
   <!-- Judge 评估模型 -->
   <div class="card">
     <div class="card-header">
@@ -308,6 +324,11 @@ async function loadSettings() {
   $('judge-base-url-current').innerHTML = valDisplay(current.judge.baseUrl, '留空 = 使用主对话配置');
   $('judge-api-key-current').innerHTML = maskedDisplay(current.judge.apiKey, '留空 = 使用主对话配置');
   $('judge-model-current').innerHTML = valDisplay(current.judge.model, '留空 = 复用对话模型');
+
+  // 拆题子代理（未设置时不回填，避免保存时把默认值固化进 DB）
+  const split = current.split || { maxTokens: { value: '', set: false, source: 'env' } };
+  $('split-max-tokens').value = split.maxTokens.set ? split.maxTokens.value : '';
+  $('split-max-tokens-current').innerHTML = valDisplay(split.maxTokens, '使用默认 32768');
 }
 
 function collectPatch() {
@@ -335,6 +356,9 @@ function collectPatch() {
   patch.judgeModel = $('judge-model').value.trim();
   const judgeKey = $('judge-api-key').value.trim();
   if (judgeKey) patch.judgeApiKey = judgeKey;
+
+  // 拆题：空 = 回退 .env / 默认 32768
+  patch.splitMaxTokens = $('split-max-tokens').value.trim();
 
   return patch;
 }

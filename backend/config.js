@@ -47,10 +47,23 @@ export const VISION_TIMEOUT_MS = parseInt(process.env.VISION_TIMEOUT_MS || '6000
 // 太小会导致推理占满额度、正文返回空串（vision.js 会自动关 reasoning 重试一次）。
 export const VISION_MAX_TOKENS = parseInt(process.env.VISION_MAX_TOKENS || '2048', 10);
 
-// SPLIT_MAX_TOKENS: 拆题子代理的输出上限。
-// 一份试卷常含 10~20 道题，每道要输出 题面 + 答案 + 2~3 条提示，很容易到 5000~7000 tokens。
-// 复用 2048 会在 JSON 中途截断 → parse 失败 → 整份拆题报废（真实故障）。
-export const SPLIT_MAX_TOKENS = parseInt(process.env.SPLIT_MAX_TOKENS || '8192', 10);
+// SPLIT_MAX_TOKENS: 拆题子代理的输出上限（默认 32k）。
+// 一份试卷常含 10~20 道题，每道要输出 题面 + 答案 + 2~3 条提示，很容易到 5000~7000 tokens；
+// 长试卷会更多。给小了会在 JSON 中途截断 → parse 失败 → 整份拆题报废（真实故障）。
+// 这是**运行时配置项**：管理页「拆题」卡片可改（DB settings > .env），因此必须惰性读取，
+// 不能在模块顶层算成常量 —— config.js 比 initSettings() 先求值，顶层常量拿不到 DB 覆盖。
+export const SPLIT_MAX_TOKENS_DEFAULT = 32768;
+// 模型拒绝该上限时的降档值（部分模型输出上限只有 8k，如 deepseek-chat）。
+export const SPLIT_MAX_TOKENS_FALLBACK = 8192;
+// 允许范围：过小会截断，过大没有意义且容易被 API 拒。
+export const SPLIT_MAX_TOKENS_MIN = 1024;
+export const SPLIT_MAX_TOKENS_MAX = 262144;
+
+export function getSplitMaxTokens() {
+  const n = parseInt(process.env.SPLIT_MAX_TOKENS || '', 10);
+  if (!Number.isFinite(n) || n <= 0) return SPLIT_MAX_TOKENS_DEFAULT;
+  return Math.min(Math.max(n, SPLIT_MAX_TOKENS_MIN), SPLIT_MAX_TOKENS_MAX);
+}
 // 拆题输入是纯文本全文、输出又长，给足时间（15 题实测约 50s，长试卷可能更久）
 export const SPLIT_TIMEOUT_MS = parseInt(process.env.SPLIT_TIMEOUT_MS || '150000', 10);
 // 是否让系统在每轮对话前自动识别草稿并注入给模型（不依赖模型自觉调用工具）。

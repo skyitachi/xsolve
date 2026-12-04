@@ -10,6 +10,8 @@
 //   主对话模型:  CLAUDE_API_KEY / CLAUDE_BASE_URL / CLAUDE_MODEL  → fallback 通用
 //   视觉模型:    VISION_API_KEY / VISION_BASE_URL / VISION_MODEL   → fallback 通用
 //   Judge 模型:  JUDGE_API_KEY / JUDGE_BASE_URL / JUDGE_MODEL      → fallback 主对话 → 通用
+// 另有非 API 类运行时参数：
+//   拆题子代理:  SPLIT_MAX_TOKENS（拍照批量出题的输出上限，默认 32768）
 import {
   getAllSettings,
   getSetting,
@@ -35,6 +37,8 @@ export const MANAGED_KEYS = {
   JUDGE_API_KEY:       { label: 'Judge API Key',      secret: true,  group: 'judge'  },
   JUDGE_BASE_URL:      { label: 'Judge Base URL',     secret: false, group: 'judge'  },
   JUDGE_MODEL:         { label: 'Judge 模型',         secret: false, group: 'judge'  },
+  // 拆题子代理（拍照批量出题）
+  SPLIT_MAX_TOKENS:    { label: '拆题输出上限',        secret: false, group: 'split'  },
 };
 
 // 启动时 .env / 环境变量的原始值快照：清空 DB 设置时用于立即回退
@@ -105,6 +109,9 @@ export function getEffectiveSettings() {
       baseUrl: pickPlain('JUDGE_BASE_URL'),
       model: pickPlain('JUDGE_MODEL'),
     },
+    split: {
+      maxTokens: pickPlain('SPLIT_MAX_TOKENS'),
+    },
   };
 }
 
@@ -127,6 +134,7 @@ export function applySettings(patch = {}) {
     JUDGE_API_KEY:      patch.judgeApiKey,
     JUDGE_BASE_URL:     patch.judgeBaseUrl,
     JUDGE_MODEL:        patch.judgeModel,
+    SPLIT_MAX_TOKENS:   patch.splitMaxTokens,
   };
 
   for (const [key, val] of Object.entries(updates)) {

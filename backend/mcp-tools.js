@@ -10,6 +10,7 @@ import { runVisionHttp, runVisionDocument, runSplitProblems } from './vision.js'
 import { SCRATCH_VISION_PROMPT } from './config.js';
 import { formatScratchForPrompt, parseScratchResult } from './scratch.js';
 import { compareAnswer, safeCalc, mcpOk, mcpErr } from './utils.js';
+import { withToolSpan } from './observability/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TEMPLATE_PATH = path.resolve(__dirname, 'assets', 'step-diagram-template.html');
@@ -98,13 +99,51 @@ export function buildTutorMcp(session) {
     `注意：你传入的 problem_id=${corrected} 不是网页上当前显示的题目，本次已按当前题 ${p.id}（${p.topic}）判答/记录。` +
     `请不要沿用历史对话里出现过的题目 id；需要确认题目时先调用 get_current_problem。`;
 
+  /**
+   * tool() 的观测包装：每次工具调用一个 execute_tool span。
+   *
+   * ⚠️ 工具 handler 由 SDK 子进程回调触发，**不在 HTTP 请求的调用链上** ——
+   * AsyncLocalStorage 的上下文在这里已经断了。所以 parent 必须显式从 session.turnObs 取，
+   * 否则每个工具 span 都会变成孤立的 root trace，在后端里散成一堆无关联的片段。
+   *
+   * 同时把当前工具 span 挂到 session._obsToolSpan，供工具内部再调视觉模型时做 parent
+   * （视觉 span → 工具 span → turn span，形成完整链路）。
+   */
+  function obsTool(name, description, schema, handler) {
+    return tool(name, description, schema, async (args, extra) => {
+      return withToolSpan(
+        `mcp__tutor__${name}`,
+        {
+          input: args,
+          parent: session.turnObs?.span || null,
+        },
+        async (span) => {
+          const prev = session._obsToolSpan;
+          session._obsToolSpan = span;
+          try {
+            const out = await handler(args, extra);
+            try {
+              span.setAttribute('xsolve.tool.result_len', JSON.stringify(out).length);
+            } catch { /* ignore */ }
+            return out;
+          } finally {
+            session._obsToolSpan = prev || null;
+          }
+        },
+      );
+    });
+  }
+
+  /** 工具内部再调 LLM（视觉/拆题）时的 parent：优先当前工具 span，其次 turn span */
+  const llmParent = () => session._obsToolSpan || session.turnObs?.span || null;
+
   return createSdkMcpServer({
     name: 'tutor',
     version: '0.3.0',
     instructions: '小学数学辅导工具集：读取/切换题目、判答、记录、计算、视觉识别、草稿识别、学生长期记忆（答题流水 / 主题掌握度 / 定性事实的写入与检索）等。题目与记忆持久化在 SQLite 数据库中。',
     tools: [
       // ========== 题目相关 ==========
-      tool('get_current_problem', '读取学生当前正在做的题目（含正确答案）', {}, async () => {
+      obsTool('get_current_problem', '读取学生当前正在做的题目（含正确答案）', {}, async () => {
         const p = findProblem(session.currentProblemId);
         if (!p) return mcpErr('current problem missing');
         return mcpOk({
@@ -113,7 +152,7 @@ export function buildTutorMcp(session) {
         });
       }),
 
-      tool('list_problems', '列出题库索引（不含答案）', {}, async () => {
+      obsTool('list_problems', '列出题库索引（不含答案）', {}, async () => {
         const all = getAllProblems();
         const proposed = session.proposedProblems || [];
         const allWithPending = [...all, ...proposed.filter(pp => !all.find(a => a.id === pp.id))];
@@ -127,7 +166,7 @@ export function buildTutorMcp(session) {
         });
       }),
 
-      tool('set_current_problem', '把页面上正在显示的题目切到指定 id', {
+      obsTool('set_current_problem', '把页面上正在显示的题目切到指定 id', {
         problem_id: z.string().describe('题目 id, 例如 p2')
       }, async (args) => {
         let p = getProblem(args.problem_id);
@@ -141,7 +180,7 @@ export function buildTutorMcp(session) {
         return mcpOk({ ok: true, switched_to: p.id, topic: p.topic });
       }),
 
-      tool('delete_problem',
+      obsTool('delete_problem',
         '向学生请求删除一道题。会在网页弹窗让学生确认是否删除；学生确认后才会真正从题库删除并切换到下一题，学生取消则什么也不发生。不传 problem_id 则默认请求删当前题。',
         {
           problem_id: z.string().optional().describe('要删除的题目 id；不传则请求删当前题')
@@ -163,7 +202,7 @@ export function buildTutorMcp(session) {
           });
         }),
 
-      tool('propose_problem',
+      obsTool('propose_problem',
         '向学生提议一道**单题**。仅当学生明确让你「出这一道新题 / 出类似题 / 加深难度」时使用，一次只出一道。学生确认后这道题会保存到 SQLite 题库并被切换显示；学生取消则什么也不发生。注意：学生上传的是文档/试卷（含多道题）时，请改用 recognize_problem_image，系统会自动拆分并批量出题，**不要**用本工具逐题提交。',
         {
           topic: z.string().describe('主题分类，例如 鸡兔同笼 / 行程 / 工程'),
@@ -212,7 +251,7 @@ export function buildTutorMcp(session) {
       ),
 
       // ========== 视觉识别 ==========
-      tool('recognize_problem_image',
+      obsTool('recognize_problem_image',
         '识别学生刚上传的题目图片或文档（PDF/Word/PPT）。**主代理看不到图片/文件内容**，必须调用此工具：会启动一个视觉模型子代理做 OCR。文档/试卷含多道题时，本工具会自动拆分并逐题提交（批量确认），你无需再逐题调用 propose_problem。',
         {},
         async () => {
@@ -220,11 +259,11 @@ export function buildTutorMcp(session) {
           if (session.lastFileId) {
             const t0 = Date.now();
             try {
-              const text = await runVisionDocument(session.lastFileId, session.emit.bind(session));
+              const text = await runVisionDocument(session.lastFileId, session.emit.bind(session), undefined, { parentSpan: llmParent() });
               // 多 agent 批量出题：识别全文拿到后，自动交给拆题 subagent 拆成题目数组，
               // 逐题 push 进 proposedProblems，再一次性 emit 批量事件（不赌主代理逐题调工具）。
               try {
-                const problems = await runSplitProblems(text, session.emit.bind(session));
+                const problems = await runSplitProblems(text, session.emit.bind(session), { parentSpan: llmParent() });
                 session.proposedProblems = session.proposedProblems || [];
                 const built = problems.map((p) => {
                   const id = 'ai_' + Date.now() + '_' + crypto.randomBytes(3).toString('hex');
@@ -264,7 +303,7 @@ export function buildTutorMcp(session) {
           if (!session.lastImage) return mcpErr('没有可识别的图片：请让学生先上传一张题目图片或文档');
           const t0 = Date.now();
           try {
-            const text = await runVisionHttp(session.lastImage, session.emit.bind(session));
+            const text = await runVisionHttp(session.lastImage, session.emit.bind(session), undefined, { parentSpan: llmParent(), tag: 'recognize-image' });
             return mcpOk({ recognized: text, elapsed_ms: Date.now() - t0, source: 'image', model: visionModelDisplay() });
           } catch (e) {
             return mcpErr('视觉子代理失败: ' + (e.message || String(e)));
@@ -273,7 +312,7 @@ export function buildTutorMcp(session) {
       ),
 
       // ========== 答题与历史 ==========
-      tool('check_answer',
+      obsTool('check_answer',
         '判断学生答案是否正确（容错比较）。判答对象固定为**网页上正在显示的那道题**：可省略 problem_id，省略即按当前题判答；若传入的不是当前题的 id，系统会以当前题为准并在返回值里告知。',
         {
           problem_id: z.string().optional().describe('题目 id（可省略，省略 = 按网页当前显示的题目判答）。不要传历史对话里的旧题目 id。'),
@@ -296,7 +335,7 @@ export function buildTutorMcp(session) {
           return mcpOk(out);
         }),
 
-      tool('record_history',
+      obsTool('record_history',
         '把一次提交结果记入学生长期记忆（答题流水 + 主题掌握度）。判答后调用。即使不调用，系统也会根据 check_answer 自动记录；显式调用可补充 error_type / hint_count。记录对象固定为**网页上正在显示的那道题**。',
         {
           problem_id: z.string().optional().describe('题目 id（可省略，省略 = 按网页当前显示的题目记录）。不要传历史对话里的旧题目 id。'),
@@ -350,7 +389,7 @@ export function buildTutorMcp(session) {
           return mcpOk(out);
         }),
 
-      tool('ability_report', '基于历史输出水平摘要', {}, async () => {
+      obsTool('ability_report', '基于历史输出水平摘要', {}, async () => {
         const total = session.history.length;
         if (!total) return mcpOk({ total: 0, summary: '还没有历史记录' });
         const correct = session.history.filter(h => h.correct).length;
@@ -369,7 +408,7 @@ export function buildTutorMcp(session) {
         });
       }),
 
-      tool('remember',
+      obsTool('remember',
         '把一条值得长期记住的**定性事实**写入学生记忆（如「对单位换算常出错」「喜欢先画线段图」「这周已连续 3 天练习」）。当观察到学生稳定的习惯/偏好/里程碑时调用。只记定性结论，不要记流水账；答题对错由系统自动落库，无需用本工具重复记录。',
         {
           content: z.string().describe('要记住的事实，一句话中文'),
@@ -393,7 +432,7 @@ export function buildTutorMcp(session) {
           }
         }),
 
-      tool('recall_memory',
+      obsTool('recall_memory',
         '按需检索该学生的长期记忆细节。scope=topic 查某主题的掌握度与最近答题；scope=recent 查最近答题流水；scope=facts 查之前用 remember 记下的定性事实。系统提示里已有摘要时，如需更细的历史再用本工具。',
         {
           scope: z.enum(['topic', 'recent', 'facts']).describe('检索范围'),
@@ -431,11 +470,11 @@ export function buildTutorMcp(session) {
         }),
 
       // ========== 草稿相关 ==========
-      tool('read_scratch_state', '查看学生草稿区笔画数', {}, async () => {
+      obsTool('read_scratch_state', '查看学生草稿区笔画数', {}, async () => {
         return mcpOk({ strokes: session.scratchStrokes });
       }),
 
-      tool('recognize_scratch',
+      obsTool('recognize_scratch',
         '手动重新识别学生草稿板上的手写内容（笔迹）。**通常不需要调用**：系统已在每轮自动识别草稿并以「[系统注入·学生草稿内容]」注入给你。仅当你看到注入区标记「识别失败」，或学生刚改了草稿、你要立刻重看时才调用。返回数学公式(LaTeX)、中文文字、最终答案和置信度。',
         {},
         async () => {
@@ -443,7 +482,7 @@ export function buildTutorMcp(session) {
           const t0 = Date.now();
           try {
             session.emit('ui_event', { type: 'scratch_recognition_started', model: visionModelDisplay() });
-            const rawText = await runVisionHttp(session.scratchImage, session.emit.bind(session), SCRATCH_VISION_PROMPT);
+            const rawText = await runVisionHttp(session.scratchImage, session.emit.bind(session), SCRATCH_VISION_PROMPT, { parentSpan: llmParent(), tag: 'scratch-ocr-tool' });
             const parsed = parseScratchResult(rawText);
             const { _fallback, ...clean } = parsed;
             // 与 turnController 的自动识别共用同一份缓存：
@@ -468,7 +507,7 @@ export function buildTutorMcp(session) {
       ),
 
       // ========== 计算 ==========
-      tool('calc', '安全计算数学表达式 (+ - * / 与括号), 例如 "12 - (12/3) - 2"', {
+      obsTool('calc', '安全计算数学表达式 (+ - * / 与括号), 例如 "12 - (12/3) - 2"', {
         expression: z.string()
       }, async (args) => {
         try {
@@ -479,7 +518,7 @@ export function buildTutorMcp(session) {
       }),
 
       // ========== JSXGraph 分步作图（家长模式）==========
-      tool('generate_step_diagram',
+      obsTool('generate_step_diagram',
         '生成一个 JSXGraph 分步作图网页：把一道题的解题过程拆成若干步，每点「下一步」揭示该步新增的图元（点/线段/圆/函数曲线等）并同步显示中文说明。家长要求"按步骤画出来/分步演示/可视化解题过程"时调用。返回可在聊天中打开的网页 URL。',
         {
           title: z.string().describe('网页标题（中文），例如「用 JSXGraph 按步骤画等边三角形」'),
