@@ -1,0 +1,18 @@
+frontend/js/dialogs.js
+  h_5a1c62fd74efa2 80-83
+frontend/sw.js
+  h_5a1c62fd74efa2 9-10
+macos/Sources/XsolveMac/Features/Tutor/TutorState.swift
+  h_5a1c62fd74efa2 272-275
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9ca0204e0396946badc22eb9fb8d7020b0c2564d",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
