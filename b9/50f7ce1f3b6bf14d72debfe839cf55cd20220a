@@ -1,0 +1,22 @@
+backend/config.js
+  h_5a1c62fd74efa2 49-55
+backend/vision.js
+  h_5a1c62fd74efa2 648-737,753,755-758,763-797,800,802-825,828,832-865,867-875,877,879-900,904-916,918-922,924-926
+frontend/js/chat.js
+  h_5a1c62fd74efa2 710-712
+frontend/sw.js
+  h_5a1c62fd74efa2 11-12
+macos/Sources/XsolveMac/Features/Tutor/TutorState.swift
+  h_5a1c62fd74efa2 721-725
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b950f7ce1f3b6bf14d72debfe839cf55cd20220a",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
