@@ -192,11 +192,11 @@ h1 { font-size: 1.4rem; font-weight: 700; }
     </div>
 
     <div class="field">
-      <label>文档识别输出上限 <span class="hint">VISION_DOC_MAX_TOKENS（tokens，默认 16384）</span></label>
+      <label>题目识别输出上限 <span class="hint">VISION_DOC_MAX_TOKENS（tokens，默认 16384）</span></label>
       <input type="number" id="vision-doc-max-tokens" min="1024" max="262144" step="1024" placeholder="16384" autocomplete="off" />
       <div class="current-val" id="vision-doc-max-tokens-current"></div>
     </div>
-    <p class="card-desc" style="margin:0.4rem 0 0">上传 PDF/Word 试卷时，模型要把整份卷子的题目逐题转录，比单图识别（2048）需要多得多；给小了会在中途截断，只出前几题（会自动续写 2 轮兜底）。</p>
+    <p class="card-desc" style="margin:0.4rem 0 0">上传图片或 PDF/Word 试卷时，模型要把所有题目逐题转录（一整页练习册照片也常常十几道题）；给小了会在中途截断，只出前几题（会自动续写 2 轮兜底）。</p>
 
     <div class="card-actions">
       <button class="btn btn-secondary btn-sm" id="btn-test-vision" type="button">🧪 测试连接</button>

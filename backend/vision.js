@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { VISION_SUBAGENT_PROMPT, VISION_DOCUMENT_PROMPT, VISION_TIMEOUT_MS, VISION_MAX_TOKENS,
+import { VISION_SUBAGENT_PROMPT, VISION_DOCUMENT_PROMPT, VISION_TIMEOUT_MS, VISION_MAX_TOKENS, getVisionRecognitionMaxTokens,
   VISION_DOC_MAX_TOKENS_FALLBACK, getVisionDocMaxTokens } from './config.js';
 import {
   logger,
@@ -144,7 +144,7 @@ export async function runVisionHttp(imageDataUrl, emit, customPrompt, opts = {})
       system: genAiSystem(baseUrl),
       operation: 'chat',
       model,
-      maxTokens: VISION_MAX_TOKENS,
+      maxTokens: customPrompt ? VISION_MAX_TOKENS : getVisionRecognitionMaxTokens(),
       url: apiFormat === 'anthropic' ? `${baseUrl}/v1/messages` : `${baseUrl}/v1/chat/completions`,
       timeoutMs: opts.timeoutMs,
       tag: opts.tag || (customPrompt ? 'scratch-ocr' : 'recognize-image'),
@@ -207,12 +207,15 @@ async function runVisionHttpCore(imageDataUrl, emit, customPrompt, opts = {}) {
 
   const isScratch = !!customPrompt;
   const sysPrompt = customPrompt || VISION_SUBAGENT_PROMPT;
+  // 题目识别（默认 prompt）可能是一整页多道题，输出上限必须够；草稿识别等自定义 prompt 保持 2048。
+  // 上限只是 cap，单题时并不会多花 token / 多等时间。
+  const maxTokens = isScratch ? VISION_MAX_TOKENS : getVisionRecognitionMaxTokens();
   // opts.userPrompt 让调用方（如错题本的拍照解析）能给出与自身任务匹配的用户指令；
   // 不传时保持原有两种默认文案不变。
   const userPrompt = opts.userPrompt
     || (isScratch
       ? '请识别图片中的手写内容，按指定的JSON格式直接输出结果。'
-      : '请识别这张小学数学题图片，按指定格式输出。');
+      : '请识别这张图片里的全部小学数学题目，按指定格式逐题输出（只有一道题也输出一个【题目 1】块）。');
 
   if (emit) emit('ui_event', { type: 'vision_subagent_started', model, format: apiFormat });
 
@@ -232,7 +235,7 @@ async function runVisionHttpCore(imageDataUrl, emit, customPrompt, opts = {}) {
     };
     basePayload = {
       model,
-      max_tokens: VISION_MAX_TOKENS,
+      max_tokens: maxTokens,
       system: sysPrompt,
       messages: [{
         role: 'user',
@@ -251,7 +254,7 @@ async function runVisionHttpCore(imageDataUrl, emit, customPrompt, opts = {}) {
     };
     basePayload = {
       model,
-      max_tokens: VISION_MAX_TOKENS,
+      max_tokens: maxTokens,
       messages: [{
         role: 'user',
         content: [
@@ -262,8 +265,8 @@ async function runVisionHttpCore(imageDataUrl, emit, customPrompt, opts = {}) {
     };
   }
 
-  async function postOnce(extra) {
-    const payload = extra ? { ...basePayload, ...extra } : basePayload;
+  async function postOnce(extra, msgs) {
+    const payload = { ...basePayload, ...(msgs ? { messages: msgs } : {}), ...(extra || {}) };
     let timedOut = false;
     const ac = new AbortController();
     const to = setTimeout(() => { timedOut = true; ac.abort(); }, timeoutMs);
@@ -354,7 +357,7 @@ async function runVisionHttpCore(imageDataUrl, emit, customPrompt, opts = {}) {
     return new Error(`视觉 API HTTP ${resp.status}: ${detail}`);
   }
 
-  console.log(`[vision] POST ${url} model=${model} format=${apiFormat} timeout=${timeoutMs}ms max_tokens=${VISION_MAX_TOKENS}`);
+  console.log(`[vision] POST ${url} model=${model} format=${apiFormat} timeout=${timeoutMs}ms max_tokens=${maxTokens}`);
 
   // 不同协议接受的「关闭推理」参数不同：Anthropic 用 thinking，OpenAI 兼容网关
   // 常见 thinking / reasoning_effort 两种写法。按协议给，避免把不认识的参数发给官方端点。
@@ -395,11 +398,41 @@ async function runVisionHttpCore(imageDataUrl, emit, customPrompt, opts = {}) {
     }
   }
 
-  const text = out.text;
+  // 长度截断续写：一张图里也可能是一整页十几道题，max_tokens 不够会在半道断掉。
+  // 断掉的结果「看起来成功」（前几题完整），静默当成全部是最坏的失败模式 → 续写补齐。
+  let fullText = out.text;
+  let continuations = 0;
+  const MAX_CONTINUATIONS = isScratch ? 0 : 2;
+  while (fullText && out.finishReason === 'length' && continuations < MAX_CONTINUATIONS) {
+    continuations++;
+    console.warn(`[vision] 识别被长度截断（续写第 ${continuations} 轮），已转录 ${fullText.length} 字符`);
+    const msgs = [
+      ...basePayload.messages,
+      { role: 'assistant', content: fullText },
+      { role: 'user', content: '继续：从上一道题之后接着转录剩下的题目，不要重复已经输出过的内容，格式与前文一致。' },
+    ];
+    let next;
+    try {
+      next = await postOnce(forceNoReasoning ? noReasoning : null, msgs);
+    } catch (e) {
+      console.error('[vision] 续写失败:', e.message);
+      break;
+    }
+    if (!next.resp.ok) {
+      console.error('[vision] 续写被拒: HTTP', next.resp.status, next.body.slice(0, 200));
+      break;
+    }
+    const out2 = extract(next.body);
+    if (!out2.text) break;
+    fullText = fullText + '\n' + out2.text;
+    out = out2;
+  }
+
+  const text = fullText;
   if (!text) {
     const hint = looksLikeReasoningStarved
       ? '\n诊断：模型的推理内容占满了 max_tokens，导致正文为空。已自动尝试关闭 reasoning 仍失败。' +
-        '\n可调大 VISION_MAX_TOKENS（当前 ' + VISION_MAX_TOKENS + '）或更换视觉模型。'
+        '\n可调大视觉输出上限（当前 ' + maxTokens + '，配置项 VISION_DOC_MAX_TOKENS）或更换视觉模型。'
       : '';
     throw new Error(`视觉模型没有返回文本内容（model=${model}, format=${apiFormat}）${hint}`);
   }

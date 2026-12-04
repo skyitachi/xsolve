@@ -29,6 +29,27 @@ function visionModelDisplay() {
   return process.env.VISION_MODEL || process.env.CLAUDE_MODEL || 'claude-sonnet-4 (自动选择)';
 }
 
+/**
+ * 把拆题结果一次性提交为「批量确认」：push 进 proposedProblems、emit 一个批量事件、置防重闸门。
+ * 图片路径与文档路径共用，避免两处逻辑漂移（一处改了另一处忘了）。
+ */
+function submitProblemsAsBatch(session, problems, extra = {}) {
+  session.proposedProblems = session.proposedProblems || [];
+  const built = problems.map((p) => {
+    const id = 'ai_' + Date.now() + '_' + crypto.randomBytes(3).toString('hex');
+    const problem = {
+      id, topic: p.topic, text: p.text, answer: p.answer,
+      hints: p.hints, figure: p.figure, proposed: true, source: 'ai',
+      ...(extra.problemExtra || {})
+    };
+    session.proposedProblems.push(problem);
+    return problem;
+  });
+  session.emit('ui_event', { type: 'problems_proposed_batch', problems: built });
+  session.batchProposed = true; // 置位防重闸门，阻断主代理后续逐题 propose_problem 刷屏
+  return built;
+}
+
 // 难度自适应（P1）：据学生整体水位与该主题掌握度，给 AI 一条出题难度建议。
 // studentId = 本会话归属的学生（学生账号=自己；家长=被辅导的孩子）
 function difficultyHint(topic, studentId) {
@@ -253,7 +274,7 @@ export function buildTutorMcp(session) {
 
       // ========== 视觉识别 ==========
       obsTool('recognize_problem_image',
-        '识别学生刚上传的题目图片或文档（PDF/Word/PPT）。**主代理看不到图片/文件内容**，必须调用此工具：会启动一个视觉模型子代理做 OCR。文档/试卷含多道题时，本工具会自动拆分并逐题提交（批量确认），你无需再逐题调用 propose_problem。',
+        '识别学生刚上传的题目图片或文档（PDF/Word/PPT）。**主代理看不到图片/文件内容**，必须调用此工具：会启动一个视觉模型子代理做 OCR。图片/文档里有**多道题**时（整页试卷、练习册照片、PDF 都算），本工具会自动拆分并批量提交确认，你无需再逐题调用 propose_problem；只有一道题时返回识别全文，由你调用 propose_problem 提交。',
         {},
         async () => {
           // 文档/PDF 优先：走 DeepSeek 文件解析的 file_id 引用；否则回退到图片识别
@@ -277,18 +298,21 @@ export function buildTutorMcp(session) {
               // 逐题 push 进 proposedProblems，再一次性 emit 批量事件（不赌主代理逐题调工具）。
               try {
                 const problems = await runSplitProblems(text, session.emit.bind(session), { parentSpan: llmParent() });
-                session.proposedProblems = session.proposedProblems || [];
-                const built = problems.map((p) => {
-                  const id = 'ai_' + Date.now() + '_' + crypto.randomBytes(3).toString('hex');
-                  const problem = {
-                    id, topic: p.topic, text: p.text, answer: p.answer,
-                    hints: p.hints, figure: p.figure, proposed: true, source: 'ai'
-                  };
-                  session.proposedProblems.push(problem);
-                  return problem;
-                });
-                session.emit('ui_event', { type: 'problems_proposed_batch', problems: built });
-                session.batchProposed = true;  // 置位防重闸门，阻断主代理后续逐题 propose_problem 刷屏
+                // 拆出 0 道：别 emit 空批量事件（前端会弹一个空确认框），直接让主代理换图/换文件
+                if (!problems.length) {
+                  return mcpOk({
+                    recognized: text,
+                    doc_chars: text.length,
+                    doc_problems: docProblems,
+                    split_count: 0,
+                    elapsed_ms: Date.now() - t0,
+                    source: 'document',
+                    model: visionModelDisplay(),
+                    ...(parseHint ? { warning: parseHint } : {}),
+                    note: '文档里没有识别到可用的题目（可能是空白页，或图片型 PDF 解析不到文字），请换一份更清晰的文件，或截图后按图片上传。',
+                  });
+                }
+                const built = submitProblemsAsBatch(session, problems);
                 return mcpOk({
                   recognized: text,
                   doc_chars: text.length,
@@ -325,7 +349,67 @@ export function buildTutorMcp(session) {
           const t0 = Date.now();
           try {
             const text = await runVisionHttp(session.lastImage, session.emit.bind(session), undefined, { parentSpan: llmParent(), tag: 'recognize-image' });
-            return mcpOk({ recognized: text, elapsed_ms: Date.now() - t0, source: 'image', model: visionModelDisplay() });
+            const imageProblems = countTranscribedProblems(text);
+            // 模型明确说「没有题目」（空白页/风景照/只有标题）：不要拿它去拆题，
+            // 否则会凭空生成一道「图片仅包含标题…」的假题。
+            if (imageProblems === 0 && /NO_PROBLEM/i.test(text)) {
+              return mcpOk({
+                recognized: text,
+                image_problems: 0,
+                no_problem: true,
+                elapsed_ms: Date.now() - t0,
+                source: 'image',
+                model: visionModelDisplay(),
+                note: '这张图片里没有识别到题目。请让学生上传包含完整题面的照片（或换成截图）。',
+              });
+            }
+            // 一张图片里常常是**一整页多道题**（练习册/试卷照片）。识别出多道时直接批量出题：
+            // 把多题全文丢回主代理只会得到「只提交一道」或逐题刷屏。
+            if (imageProblems > 1) {
+              try {
+                const problems = await runSplitProblems(text, session.emit.bind(session), { parentSpan: llmParent() });
+                if (!problems.length) {
+                  return mcpOk({
+                    recognized: text,
+                    image_problems: imageProblems,
+                    split_count: 0,
+                    elapsed_ms: Date.now() - t0,
+                    source: 'image',
+                    model: visionModelDisplay(),
+                    note: '图片里识别到了内容但没有可用的题目，请换一张更清晰、包含完整题面的图片。',
+                  });
+                }
+                const built = submitProblemsAsBatch(session, problems);
+                return mcpOk({
+                  recognized: text,
+                  image_problems: imageProblems,
+                  split_count: built.length,
+                  elapsed_ms: Date.now() - t0,
+                  source: 'image',
+                  model: visionModelDisplay(),
+                  note: `图片里有 ${imageProblems} 道题，已拆分成 ${built.length} 道并提交批量确认列表，等待学生勾选。`,
+                });
+              } catch (splitErr) {
+                // 拆题失败不吞掉识别结果：回退成全文，让主代理按旧方式逐题 propose_problem
+                console.warn('[recognize] 图片拆题失败，降级返回全文:', splitErr.message);
+                return mcpOk({
+                  recognized: text,
+                  image_problems: imageProblems,
+                  split_failed: splitErr.message,
+                  elapsed_ms: Date.now() - t0,
+                  source: 'image',
+                  model: visionModelDisplay(),
+                  note: '图片识别成功（含多道题），但自动拆分失败，请按识别结果逐题调用 propose_problem 提交。',
+                });
+              }
+            }
+            return mcpOk({
+              recognized: text,
+              image_problems: imageProblems,
+              elapsed_ms: Date.now() - t0,
+              source: 'image',
+              model: visionModelDisplay(),
+            });
           } catch (e) {
             return mcpErr('视觉子代理失败: ' + (e.message || String(e)));
           }
