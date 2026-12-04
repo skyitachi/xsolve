@@ -1,0 +1,14 @@
+docker-compose.yml
+  h_5a1c62fd74efa2 29-34,55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bd07a4ec8f1c80b234f30929efc6cf647819c084",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
