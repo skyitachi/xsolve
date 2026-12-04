@@ -245,6 +245,10 @@ $("#next-problem").addEventListener("click", () => {
 $("#delete-problem").addEventListener("click", () => {
   const p = state.problems[state.idx];
   if (!p) return;
+  if (p.can_delete === false) {
+    addSystemMsg("🔒 预置题目只有管理员可以删除。");
+    return;
+  }
   if (state.turnInFlight) {
     addSystemMsg("⏳ AI 正在处理中，请稍候再删除题目。");
     return;

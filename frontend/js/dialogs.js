@@ -258,7 +258,11 @@ function showDeleteDialog(problem, source) {
 async function executeDelete(id) {
   try {
     const resp = await fetch("/api/problem/" + encodeURIComponent(id), { method: "DELETE" });
-    if (!resp.ok) throw new Error("HTTP " + resp.status);
+    if (!resp.ok) {
+      // 后端会给出人话理由（如「预置题目只有管理员可以删除」），别再直接抛 "HTTP 403"
+      const data = await resp.json().catch(() => ({}));
+      throw new Error(data.error || "HTTP " + resp.status);
+    }
     const data = await resp.json().catch(() => ({}));
     await loadProblems();
     addSystemMsg(`🗑️ 已删除题目。`);

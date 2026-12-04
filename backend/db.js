@@ -579,12 +579,18 @@ function rowToProblem(row) {
   return p;
 }
 
-function getProblemsForClient() {
+/**
+ * 客户端可见的题目（剔除答案/提示）。
+ * can_delete 由调用方按当前用户算好传进来（admin / 非预置题可删），
+ * 前端据此决定是否显示删除按钮 —— 别让用户点了才吃 403。
+ */
+function getProblemsForClient({ isAdmin = false } = {}) {
   return getAllProblems().map(p => {
     const { answer, hints, source, imageDataUrl, ...rest } = p;
     if (imageDataUrl) {
       rest.figureImage = imageDataUrl;
     }
+    rest.can_delete = isAdmin || source !== 'builtin';
     return rest;
   });
 }

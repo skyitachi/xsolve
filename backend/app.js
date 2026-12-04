@@ -215,7 +215,7 @@ export function createApp() {
 
   // ========== 题目管理（需登录）==========
   app.get('/api/problems', requireAuth, listProblems);
-  app.delete('/api/problem/:id', requireAuth, requireAdmin, removeProblem);
+  app.delete('/api/problem/:id', requireAuth, removeProblem);
 
   // ========== 文件上传解析（PDF/Word/PPT/图片 → file_id，DeepSeek Files API）==========
   // 客户端把文件以 base64 传上来（与图片 dataURL 同一套模式，不引入 multipart 解析）。
