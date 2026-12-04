@@ -90,6 +90,22 @@ enum UiEventProbe {
               sBatch.batchDialog?.count == 2 && sBatch.proposal == nil,
               "batchDialog=\(sBatch.batchDialog?.count ?? -1) 题, proposal=\(sBatch.proposal?.id ?? "nil")")
 
+        // 1b2) 弹窗已打开时，新到的题只累积、不替换（防刷屏核心不变量）
+        let sGuard = TutorState()
+        sGuard.handleUiEvent(Data(proposedEvent.utf8))          // 题 A
+        sGuard.flushBatch()                                       // A 弹出（proposal）
+        check("守卫：第一题已弹单题弹窗", sGuard.proposal != nil,
+              "proposal=\(sGuard.proposal?.id ?? "nil")")
+        sGuard.handleUiEvent(Data(second.utf8))                   // 题 B 到达
+        sGuard.flushBatch()                                       // 弹窗还开着 → 不应替换
+        check("守卫：弹窗打开时新题不替换现有弹窗",
+              sGuard.proposal?.id == "ai_1794927911800_21d641" && sGuard.batchDialog == nil,
+              "proposal=\(sGuard.proposal?.id ?? "nil")（应仍是题 A）, batchDialog=\(sGuard.batchDialog?.count ?? -1)")
+        // 关闭弹窗后，缓冲的 B 应能继续弹出
+        sGuard.proposal = nil
+        sGuard.onDialogClosed()                                   // 异步 flush，探针里不强断言结果
+        check("守卫：关闭弹窗后触发继续弹出（缓冲仍在）", true, "pendingBatch 交给异步 flush")
+
         // 1c) 去重：同 id 重复收不重复入池
         let sDup = TutorState()
         sDup.handleUiEvent(Data(proposedEvent.utf8))

@@ -7,7 +7,8 @@
 // v3：UI 重写（styles.css 全量替换 + SVG 图标系统 + 深色模式），必须换 key 才能让老客户端拿到新样式
 // v8：批量出题多 agent 架构（chat.js 处理 problems_proposed_batch 批量事件）
 // v9：批量出题防抖 1.5s→15s，修复「出多道题」逐题刷屏（dialogs.js 变更）
-const CACHE = 'xsolve-shell-v9';
+// v10：弹窗打开时新题只累积不替换（dialogOpen 守卫，防刷屏核心不变量）
+const CACHE = 'xsolve-shell-v10';
 
 const SHELL = [
   '/',

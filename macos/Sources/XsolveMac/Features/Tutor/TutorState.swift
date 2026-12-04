@@ -269,10 +269,13 @@ final class TutorState: ObservableObject {
     // 防抖后一次性弹批量列表（与 Web 端 pendingBatch 语义一致）。
     private var pendingBatch: [ProposedProblem] = []
     private var batchFlushTask: Task<Void, Never>?
-    // 防抖延迟调长到 15s：模型「出多道题」时逐题调用 propose_problem 的间隔通常 3~10s，
-    // 1.5s 太短会导致每道题都提前 flush 成单题弹窗（刷屏）。15s 作为兜底，
-    // 正常由 SSE 流结束时的 done 事件统一 flush 合并，流卡住时才靠这个兜底弹出。
+    // 防抖延迟：正常由 SSE 流结束的 done 事件统一 flush，这里只作流卡住时的兜底。
+    // 关键不变量（防刷屏）：同一时刻最多只开一个出题弹窗。新题到达时若已有弹窗在显示，
+    // 一律累积进缓冲池，不替换、不再弹；等弹窗关闭后再弹剩余缓冲。
     private static let batchFlushDelay: UInt64 = 15_000_000_000  // 15s（纳秒）
+
+    /// 是否有出题弹窗正在显示（单题 proposal 或批量 batchDialog，二者互斥）
+    private var dialogOpen: Bool { proposal != nil || batchDialog != nil }
 
     enum UploadTarget { case problem, answer }
 
@@ -890,11 +893,14 @@ final class TutorState: ObservableObject {
         pendingBatch.removeAll()
     }
 
-    /// 强制弹出批量列表（SSE 流结束时调用，或防抖到点）
+    /// 强制弹出批量列表（SSE 流结束时调用，或防抖到点）。
+    /// 若已有弹窗在显示，则只保留缓冲不弹，等弹窗关闭后再触发。
     func flushBatch() {
         batchFlushTask?.cancel()
         batchFlushTask = nil
         guard !pendingBatch.isEmpty else { return }
+        // 关键守卫：已有弹窗开着 → 不替换、不重复弹，题目留在缓冲池等关闭后再处理
+        guard !dialogOpen else { return }
         let items = pendingBatch
         pendingBatch.removeAll()
         // 只有一道题时，走原来的单题弹窗（体验一致）
@@ -905,9 +911,21 @@ final class TutorState: ObservableObject {
         }
     }
 
+    /// 弹窗关闭后调用：若缓冲池里还有待弹出的题，继续弹出。
+    /// 延迟一帧再 flush，等 SwiftUI sheet 的 dismiss 动画结束，避免新 sheet 被吞掉。
+    func onDialogClosed() {
+        guard proposal == nil && batchDialog == nil, !pendingBatch.isEmpty else { return }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 250_000_000)  // 250ms，等 sheet 收起动画
+            guard let self, self.proposal == nil && self.batchDialog == nil else { return }
+            self.flushBatch()
+        }
+    }
+
     /// 批量勾选确认：把选中的 id 一次发给后端，然后刷新题库
     func acceptBatch(_ ids: [String]) async {
         batchDialog = nil
+        onDialogClosed()
         guard !ids.isEmpty else {
             systemMsg("未勾选任何题目，已取消。")
             return
@@ -932,6 +950,7 @@ final class TutorState: ObservableObject {
     /// 批量弹窗取消：无需向后端发请求（服务端只在 accept 时落库）
     func cancelBatch() {
         batchDialog = nil
+        onDialogClosed()
         systemMsg("已取消批量出题。")
     }
 
@@ -939,6 +958,7 @@ final class TutorState: ObservableObject {
         guard let p = proposal else { return }
         // 先关窗再发请求：模态 sheet 卡住会整窗点不动（裁剪弹窗踩过一次）
         proposal = nil
+        onDialogClosed()
         // `try?` 吞掉失败的话，弹窗照关、题却没换 —— 用户只看到「点了没反应」
         guard let sid = sessionId, !sid.isEmpty else {
             errorMsg("⚠️ 换题失败：会话还没准备好，请重试。")
@@ -958,6 +978,7 @@ final class TutorState: ObservableObject {
     func cancelProposal() async {
         guard let p = proposal else { return }
         proposal = nil
+        onDialogClosed()
         guard let sid = sessionId, !sid.isEmpty else { return }
         do {
             _ = try await api.requestOK("POST", "api/session/\(sid)/proposal", body: [

@@ -8,6 +8,9 @@ var elProposalHints = $("#proposal-hints");
 var elProposalFigure = $("#proposal-figure");
 var pendingProposal = null;
 
+// 单题弹窗关闭（accept / cancel / ESC 都会触发 close 事件）→ 若还有缓冲的题则继续弹
+elProposalDialog.addEventListener("close", onDialogClosed);
+
 function showProposalDialog(problem) {
   pendingProposal = problem;
   elProposalTopic.textContent = problem.topic || "新题";
@@ -74,13 +77,17 @@ $("#proposal-cancel").addEventListener("click", async (e) => {
 var elBatchDialog = $("#batch-proposal-dialog");
 var elBatchList = $("#batch-proposal-list");
 var elBatchCount = $("#batch-count");
+
+// 批量弹窗关闭 → 若还有缓冲的题则继续弹
+elBatchDialog.addEventListener("close", onDialogClosed);
 // 缓冲池：SSE 流中连续收到的出题提议先攒在这里，防抖后再一次性弹批量列表
 var pendingBatch = [];
 var batchFlushTimer = null;
-// 防抖延迟调长到 15s：模型「出多道题」时逐题调用 propose_problem 的间隔通常 3~10s，
-// 1.5s 太短会导致每道题都提前 flush 成单题弹窗（刷屏）。15s 作为兜底，
-// 正常由 SSE 流结束时的 done 事件统一 flush 合并，流卡住时才靠这个兜底弹出。
+// 防抖延迟：正常由 SSE 流结束的 done 事件统一 flush，这里只作流卡住时的兜底。
+// 关键不变量（防刷屏）：同一时刻最多只开一个出题弹窗。新题到达时若已有弹窗在显示，
+// 一律累积进缓冲池，不替换、不再弹；等弹窗关闭后再弹剩余缓冲。
 var BATCH_FLUSH_DELAY = 15000; // ms
+var dialogOpen = false; // 单题弹窗或批量弹窗是否正在显示
 
 // 收到一条 problem_proposed：攒进缓冲池，启动/重置防抖定时器
 function bufferProposal(problem) {
@@ -97,18 +104,30 @@ function clearBatch() {
   pendingBatch = [];
 }
 
-// 强制弹出批量列表（SSE 流结束时调用，或防抖到点）
+// 强制弹出批量列表（SSE 流结束时调用，或防抖到点）。
+// 若已有弹窗在显示，则只保留缓冲不弹，等弹窗关闭后再触发。
 function flushBatch() {
   if (batchFlushTimer) { clearTimeout(batchFlushTimer); batchFlushTimer = null; }
   if (!pendingBatch.length) return;
+  // 关键守卫：已有弹窗开着 → 不替换、不重复弹，题目留在缓冲池等关闭后再处理
+  if (dialogOpen) return;
   const items = pendingBatch;
   pendingBatch = [];
+  dialogOpen = true;
   // 只有一道题时，走原来的单题弹窗（体验一致，避免过度设计）
   if (items.length === 1) {
     showProposalDialog(items[0]);
     return;
   }
   showBatchDialog(items);
+}
+
+// 弹窗关闭后：若有缓冲中待弹出的题，继续弹出（递归到缓冲清空或用户再次操作）
+function onDialogClosed() {
+  dialogOpen = false;
+  if (pendingBatch.length) {
+    flushBatch();
+  }
 }
 
 // 渲染并弹出批量确认列表
