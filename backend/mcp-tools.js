@@ -164,7 +164,7 @@ export function buildTutorMcp(session) {
         }),
 
       tool('propose_problem',
-        '向学生提议一道新题。文档/试卷识别出多道题时，请**逐题调用本工具**（每道题一次），系统会自动把连续的多道题合并成批量确认列表。学生确认后这道题会保存到 SQLite 题库并被切换显示；学生取消则什么也不发生。',
+        '向学生提议一道**单题**。仅当学生明确让你「出这一道新题 / 出类似题 / 加深难度」时使用，一次只出一道。学生确认后这道题会保存到 SQLite 题库并被切换显示；学生取消则什么也不发生。注意：学生上传的是文档/试卷（含多道题）时，请改用 recognize_problem_image，系统会自动拆分并批量出题，**不要**用本工具逐题提交。',
         {
           topic: z.string().describe('主题分类，例如 鸡兔同笼 / 行程 / 工程'),
           text: z.string().describe('题面正文，使用中文，公式用 $...$'),
@@ -180,6 +180,11 @@ export function buildTutorMcp(session) {
           }).optional().describe('可选的几何图。rect 用 width/height/unit；right-triangle 用 a/b；image = 直接保留学生刚上传的题目图片中的原图作为插图')
         },
         async (args) => {
+          // 防重闸门：本次识别已由拆题 subagent 批量出题，主代理再逐题调本工具会刷屏。
+          // 直接静默返回，不 emit 新弹窗、不重复 push，避免「出 N 道题弹 N 次窗」。
+          if (session.batchProposed) {
+            return mcpOk({ ok: true, skipped: true, note: '本批题目已由识别流程批量提交，无需再逐题提议。' });
+          }
           const id = 'ai_' + Date.now() + '_' + crypto.randomBytes(3).toString('hex');
           const problem = {
             id, topic: args.topic, text: args.text, answer: args.answer,
@@ -231,6 +236,7 @@ export function buildTutorMcp(session) {
                   return problem;
                 });
                 session.emit('ui_event', { type: 'problems_proposed_batch', problems: built });
+                session.batchProposed = true;  // 置位防重闸门，阻断主代理后续逐题 propose_problem 刷屏
                 return mcpOk({
                   recognized: text,
                   split_count: built.length,

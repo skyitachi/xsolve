@@ -15,7 +15,8 @@ import { SYSTEM_PROMPT_BASE, SYSTEM_PROMPT_STUDENT, SYSTEM_PROMPT_PARENT } from 
 const db = getDb(); // 触发 schema 初始化与 seed（如需）
 
 // 用新文案里独有的句子做标记，确保「内容变了」也能触发新版本
-const MARKER = '你无需、也不要再逐题调用 propose_problem';
+// 本轮新增：propose_problem 工具说明强调「一次只出一道」，并在批量场景下禁止逐题提交
+const MARKER = '那种情况请只调 recognize_problem_image';
 
 const roles = [
   ['student', SYSTEM_PROMPT_BASE + SYSTEM_PROMPT_STUDENT],

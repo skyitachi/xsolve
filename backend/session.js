@@ -206,6 +206,10 @@ export function createSession(opts = {}) {
     proposedProblems: [],
     lastImage: null,
     lastFileId: null,
+    // 批量出题防重闸门：拆题 subagent 已一次性 emit 批量列表后置位，
+    // 主代理若再逐题调 propose_problem 会被静默忽略（不 emit、不 push），
+    // 避免「识别出多题后不停弹单题弹窗、最终只剩最后一个有用」。
+    batchProposed: false,
     queue: createInputQueue(),
     query: null,
     runPromise: null,
@@ -320,6 +324,8 @@ export function restoreSession(id, user) {
     proposedProblems: [],
     lastImage: null,
     lastFileId: null,
+    // 批量出题防重闸门（与主会话定义对齐）
+    batchProposed: false,
     queue: createInputQueue(),
     query: null,
     runPromise: null,
@@ -459,6 +465,7 @@ export async function clearSessionHistory(s) {
   s.proposedProblems = [];
   s.lastImage = null;
   s.lastFileId = null;
+  s.batchProposed = false;
   s.queue = createInputQueue();
   s.query = null;
   s.closed = false;

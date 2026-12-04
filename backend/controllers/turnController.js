@@ -323,6 +323,9 @@ export async function handleTurn(req, res) {
   // 构造消息内容并入队
   try {
     let effectiveText = userMsg || '';
+    // 每轮 turn 开始时重置批量出题防重闸门：它只在「本轮识别文档批量出题后」
+    // 阻断主代理继续逐题 propose_problem，不能跨轮生效，否则会误伤下一轮正常的单题出题。
+    s.batchProposed = false;
     if (imgBody && imgBody.data) {
       s.lastImage = `data:${imgBody.mediaType || 'image/jpeg'};base64,${imgBody.data}`;
       // 只要上传了图片，就确保提示里点名 recognize_problem_image。

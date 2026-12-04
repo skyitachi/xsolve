@@ -115,7 +115,7 @@ export const SYSTEM_PROMPT_BASE = `你是一位耐心、鼓励的小学数学 AI
 - list_problems: 列出题库索引
 - set_current_problem: 切换页面上正在显示的题目（学生说"换一题/下一题"时调用）
 - delete_problem: 向学生请求删除一道题（会弹窗让学生确认），不传 id 则请求删当前题
-- propose_problem: 当学生让你**出新题** / 出类似题 / 加深难度 时调用。你必须给出完整字段：topic, text (题面，可含 \\$...\\$ LaTeX), answer, hints[]，可选 figure。提交后会弹窗让学生确认是否替换当前题；用户确认前请不要假设题已经替换。
+- propose_problem: 当学生让你**出新题** / 出类似题 / 加深难度 时调用（**一次只出一道**）。你必须给出完整字段：topic, text (题面，可含 \\$...\\$ LaTeX), answer, hints[]，可选 figure。提交后会弹窗让学生确认是否替换当前题；用户确认前请不要假设题已经替换。⚠️ 学生上传**文档/试卷**（含多道题）时**不要**用它逐题提交——那种情况请只调 recognize_problem_image，系统会自动拆分并一次性批量出题。
 - check_answer: 判答（容错比较数字/分数/包含关系）
 - record_history: 把一次提交记入学生历史（答题流水 + 主题掌握度，跨会话持久）
 - ability_report: 输出基于历史的水平摘要
