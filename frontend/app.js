@@ -143,6 +143,9 @@ function initApp() {
 
   // 清空对话历史（保留 session ID，类似 /clear）
   document.querySelector("#btn-clear-history").addEventListener("click", async () => {
+    // 连点保护：每次 clear 都会销毁并重启一个 SDK 进程，连发多次会互相踩，
+    // 用户看到「已清空」后立刻发消息就可能撞上 SESSION_QUERY_DEAD。
+    if (state._clearing) return;
     if (state.turnInFlight) {
       addSystemMsg("⏳ AI正在处理中，请稍候再清空。");
       return;
@@ -151,6 +154,7 @@ function initApp() {
       addSystemMsg("⚠️ 当前没有活跃会话。");
       return;
     }
+    state._clearing = true;
     try {
       AiStatus.begin("正在清空历史…");
       await clearChatHistory();
@@ -160,6 +164,8 @@ function initApp() {
     } catch (e) {
       addErrorMsg("清空历史失败: " + e.message);
       AiStatus.error(e.message);
+    } finally {
+      state._clearing = false;
     }
   });
 

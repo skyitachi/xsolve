@@ -396,6 +396,10 @@ function startQuery(s, { useResume = false, tag = 'create' } = {}) {
   });
   s.query = q;
   s.queryAlive = true;
+  // 这一代 query 的身份。clear / abort / resume 自愈都会替换 s.query，
+  // 旧循环结束时若无条件 markQueryDead(s)，会把刚建好的新一代标记成「已死」，
+  // 下一次 turn 直接被 503 拒掉（真实故障：连续清空历史 3 次后发消息必失败）。
+  const isCurrentQuery = () => s.query === q;
 
   logger.info('sdk_query_started', {
     component: 'sdk',
@@ -418,16 +422,27 @@ function startQuery(s, { useResume = false, tag = 'create' } = {}) {
   const runPromise = (async () => {
     try {
       for await (const msg of q) {
-        if (s.closed) break;
+        // 已被新一代 query 取代：这一代的消息不能再写回会话状态
+        // （尤其 sdk_session_id —— 会把旧对话 id 又写回去），直接退出消费。
+        if (s.closed || !isCurrentQuery()) break;
         delivered++;
         captureSdkSessionId(s, msg);
         recordSdkMessage(s, msg);
         s.emit('sdk_message', msg);
       }
+      if (!isCurrentQuery()) {
+        logger.info('sdk_query_ended', { component: 'sdk', sessionId: s.id, tag, delivered, stale: true });
+        return;
+      }
       markQueryDead(s);
       logger.info('sdk_query_ended', { component: 'sdk', sessionId: s.id, tag, delivered });
       s.emit('done', {});
     } catch (e) {
+      if (!isCurrentQuery()) {
+        // 旧一代崩了不该影响新会话：记一笔就退，不发 error/done（会污染当前 SSE 流）
+        logger.warn('sdk_query_error_stale', { component: 'sdk', sessionId: s.id, tag, delivered, err: describeError(e) });
+        return;
+      }
       const errMsg = e?.message || String(e || '');
       // resume 指向的本地会话文件被清理时，CLI 在 stderr 报「No conversation found」，
       // 而 SDK 抛出的常常是空对象（[sdk error] {}）—— 两种信号都要认；
