@@ -1,0 +1,28 @@
+macos/Sources/XsolveMac/App.swift
+  h_5a1c62fd74efa2 59-64,68,72,79,83-88,106,220-221
+macos/Sources/XsolveMac/Core/APIClient.swift
+  h_5a1c62fd74efa2 186,199,279-281,299-314
+macos/Sources/XsolveMac/Core/Models.swift
+  h_5a1c62fd74efa2 132-133
+macos/Sources/XsolveMac/Core/SelfTest.swift
+  h_5a1c62fd74efa2 88-92
+macos/Sources/XsolveMac/Core/Util.swift
+  h_5a1c62fd74efa2 78-104
+macos/Sources/XsolveMac/Features/Tutor/TutorState.swift
+  h_5a1c62fd74efa2 443,455,477,483,783-799
+macos/Sources/XsolveMac/Features/Tutor/TutorView.swift
+  h_5a1c62fd74efa2 404,408,463-476
+macos/Sources/XsolveMac/Features/Tutor/UploadFlow.swift
+  h_5a1c62fd74efa2 19-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f7cecb61202989d1db1f55e47a68fa5cd886a93a",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
