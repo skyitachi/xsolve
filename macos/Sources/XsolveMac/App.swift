@@ -56,19 +56,34 @@ final class AppModel: ObservableObject {
     }
 
     func bootstrap() async {
+        // 先读本地缓存的登录态快速显示（Cookie 可能因环境/自签证书没被 URLSession 持久化），
+        // 再后台调 me() 校验：校验通过刷新缓存，失败则回退登录页。
+        if let data = UserDefaults.standard.data(forKey: "xsolve_cached_user"),
+           let cached = try? JSONDecoder().decode(User.self, from: data) {
+            user = cached
+        }
         do {
             let u = try await api.me()
             user = u
+            saveCachedUser(u)
             if u.role == "parent" { normalizeViewStudent() }
         } catch {
             user = nil
+            UserDefaults.standard.removeObject(forKey: "xsolve_cached_user")
         }
         bootstrapped = true
     }
 
     func applyLogin(_ u: User) {
         user = u
+        saveCachedUser(u)
         if u.role == "parent" { normalizeViewStudent() }
+    }
+
+    private func saveCachedUser(_ u: User) {
+        if let data = try? JSONEncoder().encode(u) {
+            UserDefaults.standard.set(data, forKey: "xsolve_cached_user")
+        }
     }
 
     private func normalizeViewStudent() {
@@ -88,6 +103,7 @@ final class AppModel: ObservableObject {
         user = nil
         viewStudentId = nil
         UserDefaults.standard.removeObject(forKey: "xsolve_view_student")
+        UserDefaults.standard.removeObject(forKey: "xsolve_cached_user")
         page = .tutor
     }
 
@@ -201,6 +217,8 @@ struct RootView: View {
                 MainTabView()
             }
         }
+        // 应用整体固定浅色外观，不跟随系统深色模式（家长/学生使用场景以纸张质感为主）
+        .preferredColorScheme(.light)
     }
 }
 

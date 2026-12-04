@@ -16,6 +16,26 @@ func pickImage(_ onPick: @escaping (URL) -> Void) {
     }
 }
 
+/// 选题文件选择：图片 + PDF + Word + PPT（文档会走 DeepSeek 文件解析，图片走裁剪识别）
+func pickProblemSource(_ onPick: @escaping (URL) -> Void) {
+    let panel = NSOpenPanel()
+    // 图片 + 文档类（PDF / Word / PPT）
+    var types: [UTType] = [.image, .pdf]
+    types.append(contentsOf: [
+        UTType(filenameExtension: "doc") ?? .data,
+        UTType(filenameExtension: "docx") ?? .data,
+        UTType(filenameExtension: "ppt") ?? .data,
+        UTType(filenameExtension: "pptx") ?? .data,
+    ])
+    panel.allowedContentTypes = types
+    panel.allowsMultipleSelection = false
+    panel.canChooseDirectories = false
+    panel.message = "选择题目：图片、PDF、Word 或 PPT"
+    if panel.runModal() == .OK, let url = panel.url {
+        onPick(url)
+    }
+}
+
 // MARK: - 从本地图片文件进入上传流转（选择图片 / 拖拽共用）
 
 /// 读文件 → 压成 JPEG dataURL → 交给 TutorState 按目标分流

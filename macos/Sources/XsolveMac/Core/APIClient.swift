@@ -183,6 +183,7 @@ final class APIClient: ObservableObject {
                     message: String,
                     image: (mediaType: String, data: String)? = nil,
                     audio: (mediaType: String, data: String)? = nil,
+                    fileId: String? = nil,
                     currentProblemId: String?,
                     scratchStrokes: Int) -> AsyncThrowingStream<SSEEvent, Error> {
         AsyncThrowingStream { continuation in
@@ -195,6 +196,7 @@ final class APIClient: ObservableObject {
                         "message": message,
                         "image": image.map { ["mediaType": $0.mediaType, "data": $0.data] },
                         "audio": audio.map { ["mediaType": $0.mediaType, "data": $0.data] },
+                        "fileId": fileId,
                         "currentProblemId": currentProblemId,
                         "scratchStrokes": scratchStrokes,
                     ]
@@ -274,8 +276,9 @@ final class APIClient: ObservableObject {
     }
 
     func me() async throws -> User {
-        let r: LoginResp = try await request("GET", "api/auth/me", body: nil as [String: String]?)
-        return r.user
+        let r: MeResp = try await request("GET", "api/auth/me", body: nil as [String: String]?)
+        guard let u = r.user else { throw APIError.http(401, "请先登录") }
+        return u
     }
 
     func logout() async {
@@ -292,6 +295,22 @@ final class APIClient: ObservableObject {
     func health() async throws -> Bool {
         let r: HealthResp = try await request("GET", "api/health", body: nil as [String: String]?)
         return r.ok ?? false
+    }
+
+    /// 上传文档（PDF/Word/PPT/图片）到后端，转 DeepSeek Files API 解析，返回 file_id。
+    /// - Parameters:
+    ///   - dataURL: 文件内容，dataURL（`data:...;base64,xxx`）或纯 base64
+    ///   - filename: 原始文件名（推断类型）
+    ///   - purpose: `rich_layout_recognition`（图文混排，默认）或 `text_recognition`（纯文本）
+    func uploadFile(dataURL: String, filename: String, purpose: String = "rich_layout_recognition") async throws -> String {
+        let r = try await requestOK("POST", "api/files/upload", body: [
+            "data": dataURL, "filename": filename, "purpose": purpose,
+        ])
+        if let err = r["error"]?.stringValue { throw APIError.http(500, err) }
+        guard let fid = r["file_id"]?.stringValue, !fid.isEmpty else {
+            throw APIError.decode("文件上传未返回 file_id")
+        }
+        return fid
     }
 }
 

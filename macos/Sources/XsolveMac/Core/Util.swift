@@ -75,6 +75,33 @@ enum ImageUtil {
         guard let parts = parseDataURL(s), let d = Data(base64Encoded: parts.base64) else { return nil }
         return NSImage(data: d)
     }
+
+    /// 把任意文件读成 dataURL（保留原始字节与 MIME，不转码），供文档（PDF/Word/PPT）上传。
+    /// 图片走 jpegDataURL（要缩放/转码），这里只负责「原样打包」。
+    static func dataURL(fromFileAt url: URL) -> (dataURL: String, mediaType: String)? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        let ext = url.pathExtension.lowercased()
+        let mime: String
+        switch ext {
+        case "pdf": mime = "application/pdf"
+        case "doc": mime = "application/msword"
+        case "docx": mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        case "ppt": mime = "application/vnd.ms-powerpoint"
+        case "pptx": mime = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        case "png": mime = "image/png"
+        case "jpg", "jpeg": mime = "image/jpeg"
+        case "webp": mime = "image/webp"
+        case "gif": mime = "image/gif"
+        case "heic", "heif": mime = "image/heic"
+        default: mime = "application/octet-stream"
+        }
+        return ("data:\(mime);base64," + data.base64EncodedString(), mime)
+    }
+
+    /// 判断扩展名是否是文档类（PDF/Word/PPT），用于分流「文档走 file_id、图片走裁剪」
+    static func isDocument(_ ext: String) -> Bool {
+        ["pdf", "doc", "docx", "ppt", "pptx"].contains(ext.lowercased())
+    }
 }
 
 // MARK: - 裁剪

@@ -440,7 +440,7 @@ final class TutorState: ObservableObject {
 
     // MARK: runTurn（SSE 流式对话）
 
-    func runTurn(_ text: String, image: PendingImage? = nil, audio: (mediaType: String, data: String)? = nil) async {
+    func runTurn(_ text: String, image: PendingImage? = nil, audio: (mediaType: String, data: String)? = nil, fileId: String? = nil) async {
         guard !turnInFlight else {
             systemMsg("⏳ AI正在处理中，请稍候再发送...")
             return
@@ -452,7 +452,7 @@ final class TutorState: ObservableObject {
         turnInFlight = true
         defer { turnInFlight = false }
 
-        let hasMedia = image != nil || audio != nil
+        let hasMedia = image != nil || audio != nil || fileId != nil
         status.begin(hasMedia ? "正在上传媒体…" : "思考中…")
 
         // 草稿先同步（有笔迹时连图片一起传，让 recognize_scratch / 自动识别可用）
@@ -474,11 +474,13 @@ final class TutorState: ObservableObject {
             message: text,
             image: image.map { ($0.mediaType, $0.base64) },
             audio: audio,
+            fileId: fileId,
             currentProblemId: currentProblem?.id,
             scratchStrokes: scratch.strokes.count)
 
         do {
             if image != nil { status.tick("模型识别图片中…") }
+            else if fileId != nil { status.tick("模型解析文档中…") }
             else if audio != nil { status.tick("模型识别语音中…") }
             for try await ev in stream {
                 switch ev.event {
@@ -775,6 +777,23 @@ final class TutorState: ObservableObject {
         case .answer:
             guard let parts = ImageUtil.parseDataURL(dataURL) else { return }
             pendingUpload = PendingImage(dataURL: dataURL, mediaType: parts.mediaType, base64: parts.base64)
+        }
+    }
+
+    /// 文档/PDF 选题：先上传拿 file_id，再走识别链路（文档不需要裁剪，整份识别）
+    func ingest(document dataURL: String, filename: String) async {
+        guard !turnInFlight else {
+            systemMsg("⏳ AI正在处理中，请稍候...")
+            return
+        }
+        status.begin("正在上传文档…")
+        do {
+            let fileId = try await api.uploadFile(dataURL: dataURL, filename: filename)
+            userMsg("（上传题目文档，请识别为新题）")
+            await runTurn(Self.problemRecognizePrompt, fileId: fileId)
+        } catch {
+            status.fail(error.localizedDescription)
+            errorMsg("⚠️ 文档上传失败：\(error.localizedDescription)")
         }
     }
 

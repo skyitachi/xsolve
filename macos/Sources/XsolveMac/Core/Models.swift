@@ -129,6 +129,8 @@ struct ChildStats: Codable, Hashable {
 }
 
 struct LoginResp: Codable { let ok: Bool; let user: User; let guest_expires_at: Double? }
+/// /api/auth/me 只回 {user:...}（没有 ok 字段），不能套 LoginResp（ok 非可选会解码失败）
+struct MeResp: Codable { let user: User? }
 struct SimpleOK: Codable { let ok: Bool; let note: String?; let error: String? }
 struct InviteResp: Codable { let ok: Bool; let code: String; let kind: String; let expires_at: Double?; let student_id: String?; let error: String? }
 struct InviteRow: Codable, Identifiable {

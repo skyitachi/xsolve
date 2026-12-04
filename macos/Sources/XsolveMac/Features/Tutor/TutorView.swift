@@ -401,11 +401,11 @@ struct WorkPanel: View {
                     .buttonStyle(.borderedProminent)
 
                 Menu {
-                    Button("选择图片（作为题目识别）") { pickImage { url in ingest(url, .problem) } }
+                    Button("选择题目文件（图片 / PDF / Word / PPT）") { pickProblemSource { url in ingestProblemSource(url) } }
                     Button("打开相机（Continuity Camera）") { CameraWindow.shared.show { img in
                         if let d = ImageUtil.jpegDataURL(from: img, maxEdge: 1600) { state.ingest(image: d, target: .problem) }
                     } }
-                } label: { Label("相册选题", systemImage: "photo.on.rectangle") }
+                } label: { Label("选题", systemImage: "photo.on.rectangle") }
                     .buttonStyle(.bordered)
 
                 Button { state.showManualInput = true } label: {
@@ -459,6 +459,20 @@ struct WorkPanel: View {
 
     private func ingest(_ url: URL, _ target: TutorState.UploadTarget) {
         ingestImageFile(url, state: state, target: target)
+    }
+
+    /// 选题入口分流：文档（PDF/Word/PPT）→ 上传拿 file_id 走文件识别；图片 → 走裁剪识别
+    private func ingestProblemSource(_ url: URL) {
+        let ext = url.pathExtension.lowercased()
+        if ImageUtil.isDocument(ext) {
+            guard let pack = ImageUtil.dataURL(fromFileAt: url) else {
+                state.errorMsg("⚠️ 文件读取失败：\(url.lastPathComponent)")
+                return
+            }
+            Task { await state.ingest(document: pack.dataURL, filename: url.lastPathComponent) }
+        } else {
+            ingest(url, .problem)
+        }
     }
 }
 

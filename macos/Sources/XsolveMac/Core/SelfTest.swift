@@ -85,6 +85,11 @@ enum SelfTest {
         }
         print("    已登录：\(user.username)（\(user.role)\(user.is_admin == true ? "，管理员" : "")）")
 
+        await step("GET  api/auth/me（登录态恢复）") {
+            let me = try await api.me()
+            guard me.id == user.id else { throw APIError.http(500, "me() 返回的用户与登录不一致") }
+        }
+
         var problems: [Problem] = []
         await step("GET  api/problems") {
             problems = try await api.request("GET", "api/problems", body: nil as [String: String]?)
