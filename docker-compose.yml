@@ -26,6 +26,12 @@ services:
     #   - CLAUDE_MODEL=claude-sonnet-4-20250514
     volumes:
       - xsolve-data:/data
+      # 可观测性产物（app.jsonl / traces.jsonl / incidents/）。必须挂出来，否则
+      # docker compose down 会连日志与出错现场一起销毁 —— 线上出事就没法回溯了。
+      # 用 named volume 而非 ./logs 绑定挂载：容器以 root 运行，绑定挂载会在宿主机
+      # 产生 root 属主文件，非 root 用户读不了。
+      # 查看：docker exec xsolve tail -f /app/logs/app.jsonl
+      - xsolve-logs:/app/logs
       # 本地 CA 签发的服务器证书。刻意挂到 /app/certs —— tls.js 的默认证书路径就是
       # <仓库根>/certs，这样无需再配 HTTPS_KEY / HTTPS_CERT。
       # 目录不存在时 Docker 会自动建一个空目录，服务退回「仅 HTTP」并在启动日志说明原因。
@@ -46,3 +52,4 @@ services:
 
 volumes:
   xsolve-data:
+  xsolve-logs:
