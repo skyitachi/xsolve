@@ -752,7 +752,10 @@ export async function runSplitProblems(recognizedText, emit) {
 
   const { SPLIT_PROBLEMS_PROMPT, SPLIT_MAX_TOKENS, SPLIT_TIMEOUT_MS } = await import('./config.js');
   const sysPrompt = SPLIT_PROBLEMS_PROMPT;
-  const forceNoReasoning = String(process.env.VISION_DISABLE_REASONING || '').toLowerCase() === 'true';
+  // 拆题是「机械抽取」任务，推理只会把 max_tokens 吃光（NAS 实测：开推理时 8192 tokens
+  // 全花在 reasoning 上，content 返回空串、finish_reason=length）。因此**默认关推理**，
+  // 需要时用 SPLIT_REASONING=true 显式打开。
+  const forceNoReasoning = String(process.env.SPLIT_REASONING || '').toLowerCase() !== 'true';
   const noReasoning = apiFormat === 'anthropic'
     ? { thinking: { type: 'disabled' } }
     : { thinking: { type: 'disabled' }, reasoning_effort: 'none' };
@@ -794,39 +797,50 @@ export async function runSplitProblems(recognizedText, emit) {
         messages: [{ role: 'user', content: sysPrompt + '\n\n' + userPrompt }],
       };
     }
-    const payload = forceNoReasoning ? { ...basePayload, ...noReasoning } : basePayload;
 
-    const ac = new AbortController();
-    const to = setTimeout(() => ac.abort(), SPLIT_TIMEOUT_MS);
-    try {
-      const r = await fetch(url, { method: 'POST', headers, body: JSON.stringify(payload), signal: ac.signal });
-      const body = await r.text();
-      if (!r.ok) {
-        let detail = body.slice(0, 800);
-        try { const jj = JSON.parse(body); detail = jj.error?.message || jj.message || detail; } catch { /* ignore */ }
-        throw new Error(`拆题 API HTTP ${r.status}: ${detail}`);
-      }
-      const out = extractSplitProblems(body, apiFormat);
-      let problems = out.text ? parseSplitArray(out.text) : null;
-      // 被 max_tokens 截断 → 整体 parse 失败 → 救出已完整的对象
-      // （能救几道算几道；是否「拆全」由外层按期望题数校验，不会拿部分当全部）
-      if (!problems && out.text) {
-        const saved = salvageSplitArray(out.text);
-        if (saved && saved.length) {
-          console.warn(`[split] JSON 不完整（疑似截断），抢救出 ${saved.length} 道题`);
-          problems = saved;
+    /** 真正发一次请求并解析结果 */
+    async function post(extra) {
+      const payload = extra ? { ...basePayload, ...extra } : basePayload;
+      const ac = new AbortController();
+      const to = setTimeout(() => ac.abort(), SPLIT_TIMEOUT_MS);
+      try {
+        const r = await fetch(url, { method: 'POST', headers, body: JSON.stringify(payload), signal: ac.signal });
+        const body = await r.text();
+        if (!r.ok) {
+          let detail = body.slice(0, 800);
+          try { const jj = JSON.parse(body); detail = jj.error?.message || jj.message || detail; } catch { /* ignore */ }
+          throw new Error(`拆题 API HTTP ${r.status}: ${detail}`);
         }
-      }
-      return {
-        problems,
-        finishReason: out.finishReason,
-        contentLen: (out.text || '').length,
-        tail: (out.text || '').slice(-100).replace(/\s+/g, ' '),
-      };
-    } catch (e) {
-      const timedOut = ac.signal.aborted;
-      throw new Error(timedOut ? `拆题 API 超时：${SPLIT_TIMEOUT_MS}ms 内未返回` : `拆题失败: ${e.message}`);
-    } finally { clearTimeout(to); }
+        const out = extractSplitProblems(body, apiFormat);
+        let problems = out.text ? parseSplitArray(out.text) : null;
+        // 被 max_tokens 截断 → 整体 parse 失败 → 救出已完整的对象
+        // （能救几道算几道；是否「拆全」由外层按期望题数校验，不会拿部分当全部）
+        if (!problems && out.text) {
+          const saved = salvageSplitArray(out.text);
+          if (saved && saved.length) {
+            console.warn(`[split] JSON 不完整（疑似截断），抢救出 ${saved.length} 道题`);
+            problems = saved;
+          }
+        }
+        return {
+          problems,
+          finishReason: out.finishReason,
+          contentLen: (out.text || '').length,
+          tail: (out.text || '').slice(-100).replace(/\s+/g, ' '),
+        };
+      } catch (e) {
+        const timedOut = ac.signal.aborted;
+        throw new Error(timedOut ? `拆题 API 超时：${SPLIT_TIMEOUT_MS}ms 内未返回` : `拆题失败: ${e.message}`);
+      } finally { clearTimeout(to); }
+    }
+
+    const res = await post(forceNoReasoning ? noReasoning : null);
+    // 兜底：显式开了推理时，推理可能把额度吃光 → content 空 + finish=length，关推理再试一次
+    if (!res.problems && res.contentLen === 0 && res.finishReason === 'length' && !forceNoReasoning) {
+      console.warn('[split] 推理占满额度（content 为空），关闭 reasoning 重试…');
+      return await post(noReasoning);
+    }
+    return res;
   }
 
   const dedupe = (arr) => {
