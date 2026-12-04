@@ -216,12 +216,15 @@
       '</details>',
       '<menu>',
       '  <button type="button" id="account-logout">退出登录</button>',
-      '  <button value="ok">关闭</button>',
+      '  <button type="button" id="account-close">关闭</button>',
       '</menu>'
     ].join("\n");
     document.body.appendChild(dlg);
 
     dlg.querySelector("#account-logout").addEventListener("click", function () { logout(); });
+    // 关闭：这个弹窗是动态拼的，没有 <form method="dialog"> 包裹，
+    // 所以 <button value="ok"> 不会触发原生关闭，必须显式 close()。
+    dlg.querySelector("#account-close").addEventListener("click", function () { dlg.close(); });
 
     // 邀请码（孩子注册）
     dlg.querySelector("#account-invite-btn").addEventListener("click", function () {
