@@ -263,6 +263,13 @@ final class TutorState: ObservableObject {
     @Published var deleteProposal: (problem: ProposedProblem, fromAI: Bool)?
     @Published var showManualInput = false
     @Published var showAbout = false
+    @Published var batchDialog: [ProposedProblem]?   // 批量出题勾选弹窗（多题时）
+
+    // 批量出题缓冲池：SSE 流中连续收到的 problem_proposed 先攒这里，
+    // 防抖后一次性弹批量列表（与 Web 端 pendingBatch 语义一致）。
+    private var pendingBatch: [ProposedProblem] = []
+    private var batchFlushTask: Task<Void, Never>?
+    private static let batchFlushDelay: UInt64 = 1_500_000_000  // 1.5s（纳秒）
 
     enum UploadTarget { case problem, answer }
 
@@ -493,6 +500,7 @@ final class TutorState: ObservableObject {
                     handleUiEvent(ev.data)
                 case "aborted":
                     streamAborted = true
+                    clearBatch()
                 case "error":
                     let m = (try? JSONDecoder().decode([String: JSONValue].self, from: ev.data))?["message"]?.stringValue
                     errorMsg(m ?? "未知错误")
@@ -501,6 +509,7 @@ final class TutorState: ObservableObject {
                 case "done":
                     streamDone = true
                     status.done()
+                    flushBatch()
                     if pendingNewSession {
                         pendingNewSession = false
                         Task {
@@ -522,6 +531,7 @@ final class TutorState: ObservableObject {
                 status.fail("连接中断")
             }
         } catch {
+            clearBatch()
             if error is CancellationError {
                 systemMsg("⏹️ 已取消当前回复。")
                 status.done()
@@ -686,10 +696,21 @@ final class TutorState: ObservableObject {
             }
         case "problem_proposed":
             if let p = Self.payload(ProposedProblem.self, from: obj, key: "problem") {
-                proposal = p
+                bufferProposal(p)
             } else {
                 // 绝不静默：解不出来就说明前后端字段对不上了，得让用户看见
                 systemMsg("⚠️ 收到一道新题，但弹窗数据解析失败（字段不匹配），未展示。")
+            }
+        case "problems_proposed_batch":
+            // 后端拆题 subagent 一次性产出整批题目（多 agent 模式），直接渲染批量列表
+            if let arr = Self.payload([ProposedProblem].self, from: obj, key: "problems") {
+                if arr.count == 1 {
+                    proposal = arr[0]
+                } else if arr.count > 1 {
+                    batchDialog = arr
+                }
+            } else {
+                systemMsg("⚠️ 收到一批新题，但批量数据解析失败（字段不匹配），未展示。")
             }
         case "delete_proposed":
             if let p = Self.payload(ProposedProblem.self, from: obj, key: "problem") {
@@ -843,6 +864,73 @@ final class TutorState: ObservableObject {
     }
 
     // MARK: 确认弹窗回调
+
+    // MARK: 批量出题缓冲（与 Web 端 bufferProposal/flushBatch/clearBatch 对齐）
+
+    /// 收到一条 problem_proposed：攒进缓冲池，重置防抖定时器
+    func bufferProposal(_ p: ProposedProblem) {
+        // 去重（同 id 不重复入池）
+        if pendingBatch.contains(where: { $0.id == p.id }) { return }
+        pendingBatch.append(p)
+        batchFlushTask?.cancel()
+        batchFlushTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: Self.batchFlushDelay)
+            guard let self, !Task.isCancelled else { return }
+            self.flushBatch()
+        }
+    }
+
+    /// 清空缓冲池（turn 被取消/出错时，未确认的提议作废）
+    func clearBatch() {
+        batchFlushTask?.cancel()
+        batchFlushTask = nil
+        pendingBatch.removeAll()
+    }
+
+    /// 强制弹出批量列表（SSE 流结束时调用，或防抖到点）
+    func flushBatch() {
+        batchFlushTask?.cancel()
+        batchFlushTask = nil
+        guard !pendingBatch.isEmpty else { return }
+        let items = pendingBatch
+        pendingBatch.removeAll()
+        // 只有一道题时，走原来的单题弹窗（体验一致）
+        if items.count == 1 {
+            proposal = items[0]
+        } else {
+            batchDialog = items
+        }
+    }
+
+    /// 批量勾选确认：把选中的 id 一次发给后端，然后刷新题库
+    func acceptBatch(_ ids: [String]) async {
+        batchDialog = nil
+        guard !ids.isEmpty else {
+            systemMsg("未勾选任何题目，已取消。")
+            return
+        }
+        guard let sid = sessionId, !sid.isEmpty else {
+            errorMsg("⚠️ 批量加入失败：会话还没准备好，请重试。")
+            return
+        }
+        do {
+            let data = try await api.requestOK("POST", "api/session/\(sid)/proposal", body: [
+                "action": AnyEncodable("accept"), "problem_ids": AnyEncodable(ids),
+            ])
+            let n = data["accepted"]?.intValue ?? ids.count
+            systemMsg("✅ 已批量加入 \(n) 道题到题库。")
+        } catch {
+            errorMsg("⚠️ 批量加入题库失败：\(error.localizedDescription)")
+            return
+        }
+        await refreshProblemsAfterChange(currentId: ids.last, deletedId: nil)
+    }
+
+    /// 批量弹窗取消：无需向后端发请求（服务端只在 accept 时落库）
+    func cancelBatch() {
+        batchDialog = nil
+        systemMsg("已取消批量出题。")
+    }
 
     func acceptProposal() async {
         guard let p = proposal else { return }

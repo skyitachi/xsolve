@@ -699,6 +699,14 @@ function handleUiEvent(ev) {
   } else if (ev.type === "problem_proposed") {
     // 批量出题：先缓冲，等防抖到点或 SSE 流结束再一次性弹批量列表（单题时走原弹窗）
     bufferProposal(ev.problem);
+  } else if (ev.type === "problems_proposed_batch") {
+    // 后端拆题 subagent 一次性产出整批题目（多 agent 模式），直接渲染批量列表
+    const problems = ev.problems || [];
+    if (problems.length === 1) {
+      showProposalDialog(problems[0]);
+    } else if (problems.length > 1) {
+      showBatchDialog(problems);
+    }
   } else if (ev.type === "delete_proposed") {
     showDeleteDialog(ev.problem, "ai");
   } else if (ev.type === "problems_changed") {

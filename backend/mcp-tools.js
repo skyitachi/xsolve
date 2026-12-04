@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { getAllProblems, getProblem, insertProblem, updateProblemFigure, updateChatSession, recordAttempt, insertMemoryFact, getMemoryFacts, getTopicMastery, getAttemptsByTopic, getRecentAttempts, getStudentProfile } from './db.js';
-import { runVisionHttp, runVisionDocument } from './vision.js';
+import { runVisionHttp, runVisionDocument, runSplitProblems } from './vision.js';
 import { SCRATCH_VISION_PROMPT } from './config.js';
 import { formatScratchForPrompt, parseScratchResult } from './scratch.js';
 import { compareAnswer, safeCalc, mcpOk, mcpErr } from './utils.js';
@@ -208,7 +208,7 @@ export function buildTutorMcp(session) {
 
       // ========== 视觉识别 ==========
       tool('recognize_problem_image',
-        '识别学生刚上传的题目图片或文档（PDF/Word/PPT）。**主代理看不到图片/文件内容**，必须调用此工具：会启动一个视觉模型子代理做 OCR，返回 TOPIC/TEXT/HAS_FIGURE/FIGURE_DESC 字段。拿到结果后据此 propose_problem；若 HAS_FIGURE=true，propose_problem 时设 figure.type=image 保留原图。',
+        '识别学生刚上传的题目图片或文档（PDF/Word/PPT）。**主代理看不到图片/文件内容**，必须调用此工具：会启动一个视觉模型子代理做 OCR。文档/试卷含多道题时，本工具会自动拆分并逐题提交（批量确认），你无需再逐题调用 propose_problem。',
         {},
         async () => {
           // 文档/PDF 优先：走 DeepSeek 文件解析的 file_id 引用；否则回退到图片识别
@@ -216,7 +216,41 @@ export function buildTutorMcp(session) {
             const t0 = Date.now();
             try {
               const text = await runVisionDocument(session.lastFileId, session.emit.bind(session));
-              return mcpOk({ recognized: text, elapsed_ms: Date.now() - t0, source: 'document', model: visionModelDisplay() });
+              // 多 agent 批量出题：识别全文拿到后，自动交给拆题 subagent 拆成题目数组，
+              // 逐题 push 进 proposedProblems，再一次性 emit 批量事件（不赌主代理逐题调工具）。
+              try {
+                const problems = await runSplitProblems(text, session.emit.bind(session));
+                session.proposedProblems = session.proposedProblems || [];
+                const built = problems.map((p) => {
+                  const id = 'ai_' + Date.now() + '_' + crypto.randomBytes(3).toString('hex');
+                  const problem = {
+                    id, topic: p.topic, text: p.text, answer: p.answer,
+                    hints: p.hints, figure: p.figure, proposed: true, source: 'ai'
+                  };
+                  session.proposedProblems.push(problem);
+                  return problem;
+                });
+                session.emit('ui_event', { type: 'problems_proposed_batch', problems: built });
+                return mcpOk({
+                  recognized: text,
+                  split_count: built.length,
+                  elapsed_ms: Date.now() - t0,
+                  source: 'document',
+                  model: visionModelDisplay(),
+                  note: `已识别并拆分出 ${built.length} 道题，已提交批量确认列表，等待学生勾选确认。`
+                });
+              } catch (splitErr) {
+                // 拆题失败不应让整次识别失败：降级为返回全文，让主代理走旧的逐题 propose_problem 兜底
+                console.warn('[recognize] 拆题 subagent 失败，降级返回全文:', splitErr.message);
+                return mcpOk({
+                  recognized: text,
+                  split_failed: splitErr.message,
+                  elapsed_ms: Date.now() - t0,
+                  source: 'document',
+                  model: visionModelDisplay(),
+                  note: '文档识别成功，但自动拆分失败，请按识别结果逐题调用 propose_problem 提交。'
+                });
+              }
             } catch (e) {
               return mcpErr('文档识别失败: ' + (e.message || String(e)));
             }

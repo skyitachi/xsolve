@@ -123,6 +123,18 @@ struct TutorSheets: ViewModifier {
         })
     }
 
+    private struct BatchPayload: Identifiable {
+        let id = UUID()
+        let problems: [ProposedProblem]
+    }
+    private var batchBinding: Binding<BatchPayload?> {
+        Binding(get: {
+            state.batchDialog.map { BatchPayload(problems: $0) }
+        }, set: { v in
+            if v == nil { state.batchDialog = nil }
+        })
+    }
+
     func body(content: Content) -> some View {
         content
             .sheet(isPresented: $state.showManualInput) {
@@ -133,6 +145,9 @@ struct TutorSheets: ViewModifier {
             }
             .sheet(item: proposalBinding) { p in
                 ProposalDialog(state: state, problem: p)
+            }
+            .sheet(item: batchBinding) { payload in
+                BatchProposalDialog(state: state, problems: payload.problems)
             }
             .sheet(item: deleteBinding) { p in
                 DeleteConfirmDialog(state: state, problem: p.problem, fromAI: p.fromAI)

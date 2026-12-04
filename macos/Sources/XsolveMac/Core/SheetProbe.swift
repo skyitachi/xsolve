@@ -63,9 +63,10 @@ enum SheetProbe {
         w.orderFront(nil)
         spin(0.8)
 
-        // 1) 全链路：ui_event → proposal → sheet 真的挂到窗口上
+        // 1) 全链路：ui_event → 缓冲池 → flush → proposal → sheet 真的挂到窗口上
         state.handleUiEvent(Data(proposedEvent.utf8))
-        spin(1.6)
+        state.flushBatch()
+        spin(1.2)
         let popped = w.attachedSheet != nil
         check("ui_event 能让出题确认弹窗真的弹出", popped,
               "attachedSheet = \(popped ? "有" : "无"), proposal = \(state.proposal?.id ?? "nil")")
@@ -113,6 +114,34 @@ enum SheetProbe {
         probe("裁剪",
               { state.cropSource = "data:image/jpeg;base64,AAAA" },
               { state.cropSource = nil })
+        probe("批量出题",
+              { state.batchDialog = [ProposedProblem(id: "a1", topic: "几何", text: "题1",
+                                                     answer: nil, hints: nil, figure: nil, figureImage: nil),
+                                     ProposedProblem(id: "a2", topic: "行程", text: "题2",
+                                                     answer: nil, hints: nil, figure: nil, figureImage: nil)] },
+              { state.batchDialog = nil })
+
+        // 批量弹窗截图：单独弹出一次抓图（勾选行 / 计数 / 按钮布局）
+        state.batchDialog = [ProposedProblem(id: "a1", topic: "整数应用", text: "小明有 20 个苹果，分给 3 个同学后还剩 2 个，每人分到几个？",
+                                             answer: nil, hints: ["设每人 x 个"], figure: nil, figureImage: nil),
+                             ProposedProblem(id: "a2", topic: "行程问题", text: "甲、乙两地相距 120 千米，A 车 3 小时到达，求速度。",
+                                             answer: nil, hints: nil, figure: nil, figureImage: nil),
+                             ProposedProblem(id: "a3", topic: "几何·长方形面积", text: "一个长方形长 8 厘米、宽 5 厘米，求面积。",
+                                             answer: nil, hints: nil, figure: nil, figureImage: nil)]
+        spin(1.2)
+        if let sheet = w.attachedSheet {
+            let out = "/tmp/xsolve-sheets/batch.png"
+            try? FileManager.default.removeItem(atPath: out)
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+            p.arguments = ["-x", "-o", "-l", String(sheet.windowNumber), out]
+            try? p.run()
+            p.waitUntilExit()
+            let ok = FileManager.default.fileExists(atPath: out)
+            log("  · 批量弹窗截图 \(ok ? "→ \(out)" : "失败（可能没有屏幕录制权限）")")
+        }
+        state.batchDialog = nil
+        spin(0.6)
 
         w.close()
         log(failures == 0 ? "\n全部通过" : "\n\(failures) 项失败")

@@ -112,7 +112,10 @@ temp/
 .trae-html-share-packages/
 images
 .agents
-.claude
+# .claude 整体不入库（settings.local.json 是本机权限/实验开关），
+# 但 agent 定义（角色分工与可写范围）要跟仓库走，否则换机/协作者就丢了
+.claude/*
+!.claude/agents/
 .workbuddy
 diagrams
 sandbox/.env.docker

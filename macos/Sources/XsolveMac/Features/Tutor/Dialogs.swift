@@ -56,6 +56,117 @@ struct ProposalDialog: View {
     }
 }
 
+// MARK: - 批量出题确认弹窗（文档/试卷识别出多道题，一次性勾选确认）
+
+struct BatchProposalDialog: View {
+    @ObservedObject var state: TutorState
+    let problems: [ProposedProblem]
+    /// 勾选状态：默认全选
+    @State private var checked: Set<String>
+
+    init(state: TutorState, problems: [ProposedProblem]) {
+        self.state = state
+        self.problems = problems
+        _checked = State(initialValue: Set(problems.map(\.id)))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label("AI 助教出了 \(problems.count) 道新题", systemImage: "square.stack.3d.up")
+                .font(.headline)
+            Text("勾选要加入题库的题目，未勾选的会被跳过。").font(.footnote).foregroundStyle(.secondary)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array(problems.enumerated()), id: \.element.id) { i, p in
+                        BatchProposalRow(
+                            index: i,
+                            problem: p,
+                            isChecked: checked.contains(p.id)
+                        ) {
+                            if checked.contains(p.id) { checked.remove(p.id) }
+                            else { checked.insert(p.id) }
+                        }
+                    }
+                }
+            }
+            .frame(maxHeight: 400)
+
+            HStack {
+                Text("已选 \(checked.count) / \(problems.count) 题")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("取消") { state.cancelBatch() }
+                Button("确认加入题库") {
+                    Task { await state.acceptBatch(problems.filter { checked.contains($0.id) }.map(\.id)) }
+                }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.borderedProminent)
+                .disabled(checked.isEmpty)
+            }
+        }
+        .padding(18)
+        .frame(width: 560)
+    }
+}
+
+private struct BatchProposalRow: View {
+    let index: Int
+    let problem: ProposedProblem
+    let isChecked: Bool
+    let onToggle: () -> Void
+    @State private var showHints = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Button(action: onToggle) {
+                Image(systemName: isChecked ? "checkmark.square.fill" : "square")
+                    .font(.title3)
+                    .foregroundStyle(isChecked ? Color.brand : Color.secondary)
+            }
+            .buttonStyle(.plain)
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Text("第 \(index + 1) 题").font(.caption).foregroundStyle(.secondary)
+                    Text(problem.topic ?? "未分类")
+                        .font(.caption)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Color.brand.opacity(0.12))
+                        .clipShape(Capsule())
+                }
+                RichText(text: problem.text ?? "")
+                    .lineLimit(4)
+                    .font(.footnote)
+                if let hints = problem.hints, !hints.isEmpty {
+                    DisclosureGroup(isExpanded: $showHints) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(Array(hints.enumerated()), id: \.offset) { i, h in
+                                Text("\(i + 1). \(h)").font(.footnote)
+                            }
+                        }
+                    } label: {
+                        Text("查看提示").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Color.gray.opacity(isChecked ? 0.06 : 0.03))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .strokeBorder(Color.gray.opacity(0.15), lineWidth: 1)
+        )
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onToggle)
+    }
+}
+
 // MARK: - 删除确认弹窗（delete-dialog，手动/AI 共用）
 
 struct DeleteConfirmDialog: View {

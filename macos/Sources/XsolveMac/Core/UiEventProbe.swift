@@ -57,9 +57,10 @@ enum UiEventProbe {
         try? FileManager.default.removeItem(at: logURL)
         log("== ui_event → 弹窗数据 ==")
 
-        // 1) 出题提议：真实两层结构
+        // 1) 出题提议：真实两层结构。收到后先进缓冲池，flush 后单题走原弹窗
         let s1 = TutorState()
         s1.handleUiEvent(Data(proposedEvent.utf8))
+        s1.flushBatch()   // 模拟 SSE done / 防抖到点
         let p = s1.proposal
         check("problem_proposed 弹窗状态被设置", p != nil,
               p == nil ? "proposal = nil（弹窗不会出现）" : "proposal.id = \(p!.id)")
@@ -74,6 +75,57 @@ enum UiEventProbe {
         check("figureImage 透传（弹窗要预览原图）",
               p?.figureImage?.hasPrefix("data:image/jpeg") == true,
               "figureImage = \(p?.figureImage?.prefix(22) ?? "nil")…")
+
+        // 1b) 批量场景：连续两条 problem_proposed → flush 后走 batchDialog（不是单题弹窗）
+        let sBatch = TutorState()
+        let second = proposedEvent.replacingOccurrences(
+            of: "\"id\":\"ai_1794927911800_21d641\"",
+            with: "\"id\":\"ai_1794927911800_99d999\"")
+        sBatch.handleUiEvent(Data(proposedEvent.utf8))
+        sBatch.handleUiEvent(Data(second.utf8))
+        check("批量：flush 前不弹单题弹窗", sBatch.proposal == nil && sBatch.batchDialog == nil,
+              "proposal=\(sBatch.proposal?.id ?? "nil"), batchDialog=\(sBatch.batchDialog?.count ?? -1)")
+        sBatch.flushBatch()
+        check("批量：flush 后进 batchDialog 而非单题",
+              sBatch.batchDialog?.count == 2 && sBatch.proposal == nil,
+              "batchDialog=\(sBatch.batchDialog?.count ?? -1) 题, proposal=\(sBatch.proposal?.id ?? "nil")")
+
+        // 1c) 去重：同 id 重复收不重复入池
+        let sDup = TutorState()
+        sDup.handleUiEvent(Data(proposedEvent.utf8))
+        sDup.handleUiEvent(Data(proposedEvent.utf8))
+        sDup.flushBatch()
+        check("去重：同 id 只入池一次（单题走 proposal）",
+              sDup.proposal != nil && sDup.batchDialog == nil,
+              "proposal=\(sDup.proposal?.id ?? "nil"), batchDialog=\(sDup.batchDialog?.count ?? -1)")
+
+        // 1d) 后端拆题 subagent 的批量事件：一次性给整批，直接进 batchDialog
+        let batchEvent = """
+        {"type":"problems_proposed_batch","problems":[
+          {"id":"ai_b1","topic":"整数应用","text":"小明有 20 个苹果","answer":"6","hints":["设每人 x 个"],"proposed":true,"source":"ai"},
+          {"id":"ai_b2","topic":"行程","text":"甲每小时 80 千米","answer":"4","hints":["速度和时间"],"proposed":true,"source":"ai"}
+        ]}
+        """
+        let sBatch2 = TutorState()
+        sBatch2.handleUiEvent(Data(batchEvent.utf8))
+        check("problems_proposed_batch 直接进批量弹窗（多题）",
+              sBatch2.batchDialog?.count == 2 && sBatch2.proposal == nil,
+              "batchDialog=\(sBatch2.batchDialog?.count ?? -1), proposal=\(sBatch2.proposal?.id ?? "nil")")
+        check("批量事件里的附加字段(proposed/source)不干扰解码",
+              sBatch2.batchDialog?.first?.topic == "整数应用",
+              "topic=\(sBatch2.batchDialog?.first?.topic ?? "nil")")
+
+        // 1e) 批量事件只有一道题时，走单题弹窗
+        let singleBatchEvent = """
+        {"type":"problems_proposed_batch","problems":[
+          {"id":"ai_s1","topic":"鸡兔同笼","text":"鸡兔同笼","answer":"12","hints":["设鸡 x"],"proposed":true,"source":"ai"}
+        ]}
+        """
+        let sBatch3 = TutorState()
+        sBatch3.handleUiEvent(Data(singleBatchEvent.utf8))
+        check("problems_proposed_batch 单题走 proposal",
+              sBatch3.proposal?.id == "ai_s1" && sBatch3.batchDialog == nil,
+              "proposal=\(sBatch3.proposal?.id ?? "nil"), batchDialog=\(sBatch3.batchDialog?.count ?? -1)")
 
         // 2) 删除确认：字段比出题少，不能因为缺 answer/hints 就整个解不出来
         let s2 = TutorState()
@@ -115,6 +167,7 @@ enum UiEventProbe {
         //    不能用 `try?` 吞掉（弹窗照关、题没换，用户只看到「点了没反应」）
         let s5 = TutorState()
         s5.handleUiEvent(Data(proposedEvent.utf8))
+        s5.flushBatch()
         let hadProposal = s5.proposal != nil
         let flag = Flag()
         Task { @MainActor in

@@ -583,3 +583,166 @@ export async function runVisionDocument(fileId, emit, customPrompt) {
   if (emit) emit('ui_event', { type: 'vision_subagent_done', length: text.length, elapsed_ms: Date.now() - t0 });
   return text;
 }
+
+// ==========================================================================
+// 拆题 subagent：把识别全文拆成结构化题目数组（批量出题的多 agent 核心）。
+// 输入是纯文本（recognize_problem_image 拿到的 OCR 全文），不是图片/文件，
+// 所以这里单独写一个纯文本调用点，但复用同一套 API 配置、格式判断、
+// 关 reasoning 重试、指纹判断机制（与 runVisionHttp / runVisionDocument 对齐）。
+// ==========================================================================
+
+/** 从识别全文拆出题目数组；单题时返回长度为 1 的数组 */
+function extractSplitProblems(body, apiFormat) {
+  let text = '';
+  let finishReason = null;
+  let reasoningChars = 0;
+  let parsed = false;
+  try {
+    const j = JSON.parse(body);
+    parsed = true;
+    if (apiFormat === 'anthropic') {
+      for (const block of (j.content || [])) if (block.type === 'text' && block.text) text += block.text;
+    } else {
+      const msg = j.choices?.[0]?.message || {};
+      const c = msg.content;
+      text = Array.isArray(c) ? c.filter(b => b.type === 'text').map(b => b.text).join('') : (c || '');
+      finishReason = j.choices?.[0]?.finish_reason || null;
+      reasoningChars = String(msg.reasoning_content || '').length;
+    }
+  } catch { text = body; }
+  text = (text || '')
+    .replace(/<thinking>[\s\S]*?<\/thinking>/gi, '')
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .trim();
+  return { text, parsed, finishReason, reasoningChars };
+}
+
+/** 把模型返回的 JSON 数组文本解析成题目数组（容错：剥离可能的代码块围栏 / 前缀） */
+function parseSplitArray(text) {
+  let t = text.trim();
+  // 剥离 markdown 代码块围栏
+  t = t.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+  // 找到第一个 '[' 和最后一个 ']' 之间的内容（容错模型加了前后缀）
+  const start = t.indexOf('[');
+  const end = t.lastIndexOf(']');
+  if (start < 0 || end <= start) return null;
+  t = t.slice(start, end + 1);
+  try {
+    const arr = JSON.parse(t);
+    if (!Array.isArray(arr)) return null;
+    // 规范化：过滤掉缺 topic/text 的残缺项，补默认字段
+    return arr
+      .filter((p) => p && typeof p === 'object' && p.topic && p.text)
+      .map((p) => ({
+        topic: String(p.topic),
+        text: String(p.text),
+        answer: String(p.answer ?? ''),
+        hints: Array.isArray(p.hints) ? p.hints.map(String) : [],
+        figure: p.figure && typeof p.figure === 'object' ? p.figure : undefined,
+      }));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 把识别全文拆成结构化题目数组（批量出题的多 agent 核心）。
+ * 复用视觉模型的 API 配置（同一套模型能理解数学题），但输入是纯文本。
+ *
+ * @param {string} recognizedText  recognize_problem_image 拿到的识别全文
+ * @param {Function} emit  UI 事件推送
+ * @returns {Promise<Array<{topic,text,answer,hints,figure?}>>}
+ */
+export async function runSplitProblems(recognizedText, emit) {
+  const { baseUrl, apiKey } = getVisionApiConfig();
+  if (!apiKey) throw new Error('未找到 API Key。');
+  const apiFormat = resolveApiFormat(baseUrl);
+  const model = resolveVisionModel(apiFormat, baseUrl);
+  if (!model) throw new Error('未指定视觉模型，请设置 VISION_MODEL 或 CLAUDE_MODEL。');
+
+  const { SPLIT_PROBLEMS_PROMPT } = await import('./config.js');
+  const sysPrompt = SPLIT_PROBLEMS_PROMPT;
+  const userPrompt = '下面是识别全文，请拆分成题目数组：\n\n' + recognizedText;
+
+  if (emit) emit('ui_event', { type: 'split_problems_started', model, format: apiFormat });
+  const t0 = Date.now();
+  const timeoutMs = VISION_TIMEOUT_MS;
+
+  let url, headers, payload;
+  if (apiFormat === 'anthropic') {
+    url = `${baseUrl}/v1/messages`;
+    headers = {
+      'content-type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+    };
+    payload = {
+      model,
+      max_tokens: VISION_MAX_TOKENS,
+      system: sysPrompt,
+      messages: [{ role: 'user', content: userPrompt }],
+    };
+  } else {
+    url = /\/v\d+\//.test(baseUrl) ? `${baseUrl}/chat/completions` : `${baseUrl}/v1/chat/completions`;
+    headers = { 'content-type': 'application/json', 'authorization': `Bearer ${apiKey}` };
+    payload = {
+      model,
+      max_tokens: VISION_MAX_TOKENS,
+      messages: [{ role: 'user', content: sysPrompt + '\n\n' + userPrompt }],
+    };
+  }
+
+  const noReasoning = apiFormat === 'anthropic'
+    ? { thinking: { type: 'disabled' } }
+    : { thinking: { type: 'disabled' }, reasoning_effort: 'none' };
+
+  async function postOnce(extra) {
+    const ac = new AbortController();
+    const to = setTimeout(() => ac.abort(), timeoutMs);
+    try {
+      const b = extra ? { ...payload, ...extra } : payload;
+      const r = await fetch(url, { method: 'POST', headers, body: JSON.stringify(b), signal: ac.signal });
+      const txt = await r.text();
+      return { resp: r, body: txt };
+    } catch (e) {
+      const timedOut = ac.signal.aborted;
+      throw new Error(timedOut ? `拆题 API 超时：${timeoutMs}ms 内未返回` : `拆题 API 网络错误: ${e.message}`);
+    } finally { clearTimeout(to); }
+  }
+
+  console.log(`[split] POST ${url} model=${model} format=${apiFormat} chars=${recognizedText.length}`);
+  const first = await postOnce(null);
+  if (!first.resp.ok) {
+    let detail = first.body.slice(0, 1500);
+    try { const jj = JSON.parse(first.body); detail = jj.error?.message || jj.message || detail; } catch { /* ignore */ }
+    throw new Error(`拆题 API HTTP ${first.resp.status}: ${detail}`);
+  }
+
+  let out = extractSplitProblems(first.body, apiFormat);
+
+  // 失败模式：推理模型把 max_tokens 全花在 reasoning 上，content 返回空串。
+  // 自动关 reasoning 重试一次（与 runVisionHttp / runVisionDocument 行为对齐）。
+  const looksLikeReasoningStarved =
+    !out.text && out.parsed && out.finishReason === 'length' && out.reasoningChars > 0;
+
+  if (!out.text && looksLikeReasoningStarved) {
+    console.warn('[split] content 为空且推理占满额度，关闭 reasoning 重试…');
+    try {
+      const retry = await postOnce(noReasoning);
+      if (retry.resp.ok) {
+        const out2 = extractSplitProblems(retry.body, apiFormat);
+        if (out2.text) out = out2;
+      }
+    } catch (e) {
+      console.error('[split] 关闭 reasoning 重试失败:', e.message);
+    }
+  }
+
+  const problems = out.text ? parseSplitArray(out.text) : null;
+  if (!problems || !problems.length) {
+    throw new Error(`拆题 subagent 未返回有效题目数组（model=${model}）`);
+  }
+  console.log(`[split] 拆出 ${problems.length} 道题 in ${Date.now() - t0}ms`);
+  if (emit) emit('ui_event', { type: 'split_problems_done', count: problems.length, elapsed_ms: Date.now() - t0 });
+  return problems;
+}
