@@ -1228,6 +1228,11 @@ button, .tool, .mobile-tab, .chat-action-btn, .mode-btn, label.tool { -webkit-us
   #scratch { min-height: 150px; }
 }
 
+/* 超窄机（320px 级）：品牌文字让位，只留 logo，避免顶栏把整页顶宽 */
+@media (max-width: 374px) {
+  .brand-name { display: none; }
+}
+
 /* ============ 动效降级 ============ */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

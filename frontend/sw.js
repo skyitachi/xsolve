@@ -9,7 +9,7 @@
 // v9：批量出题防抖 1.5s→15s，修复「出多道题」逐题刷屏（dialogs.js 变更）
 // v10：弹窗打开时新题只累积不替换（dialogOpen 守卫，防刷屏核心不变量）
 // v11：拆题部分成功时提示用户（chat.js 处理 split_problems_partial）
-const CACHE = 'xsolve-shell-v17';
+const CACHE = 'xsolve-shell-v18';
 
 const SHELL = [
   '/',
