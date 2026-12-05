@@ -1,0 +1,18 @@
+macos/README.md
+  h_5a1c62fd74efa2 72-101
+macos/Sources/XsolveMac/Core/PenProbe.swift
+  h_5a1c62fd74efa2 262-307
+macos/Sources/XsolveMac/Features/Tutor/ScratchInputView.swift
+  h_5a1c62fd74efa2 7-11,15-17,61-66,71-93,105-107,113,122-123,128-131,159,169,185,209-230
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cd1de16d9dc80de6c4e162a3c9355cb28d1429ec",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
