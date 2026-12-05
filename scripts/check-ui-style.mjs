@@ -127,11 +127,15 @@ const PROBE = `(async () => {
 
   const panel = document.querySelector('.panel');
   out.panelShadow = panel ? cs(panel).boxShadow : null;
+  out.panelRadius = panel ? cs(panel).borderTopLeftRadius : null;
+
+  const dock = document.querySelector('.scratch-stage .work-tools');
+  out.dockExists = !!dock;
 
   const title = document.querySelector('.panel-title');
   out.titleGradient = title ? cs(title).backgroundImage.includes('linear-gradient') : false;
 
-  const tool = document.querySelector('.work-tools .tool');
+  const tool = document.querySelector('.work-tools .tool') || document.querySelector('.dock-btn');
   out.toolTransition = tool ? cs(tool).transitionDuration : null;
 
   const composer = document.querySelector('.composer');
@@ -300,24 +304,24 @@ try {
   })();
   o.darkTokens = await r2;
 
-  check('设计令牌 --accent 已定义', o.tokens.accent === '#4f46e5', `--accent=${o.tokens.accent}`);
-  const wantHeader = o.isMobile ? '48px' : '56px';
+  check('设计令牌 --accent 已定义（Crisp Studio 钴蓝 #2563eb）', o.tokens.accent === '#2563eb', `--accent=${o.tokens.accent}`);
+  const wantHeader = o.isMobile ? '48px' : '52px';
   check(`设计令牌 --header-h = ${wantHeader}`, o.tokens.headerH === wantHeader, o.tokens.headerH);
-  check('样式表已加载（≥2 份：KaTeX + 主样式）', o.cssSheets >= 2, `sheets=${o.cssSheets}`);
+  check('样式表已加载（≥3 份：KaTeX + design-tokens + styles）', o.cssSheets >= 3, `sheets=${o.cssSheets}`);
   check('SVG 图标雪碧图已就位（≥20 个 symbol）', o.iconSprite >= 20, `symbols=${o.iconSprite}`);
   check('页面用 <use> 引用图标（≥12 处）', o.iconUses >= 12, `uses=${o.iconUses}`);
-  check('顶栏图标真实渲染（非 0 宽）', o.liveIcons >= 6, `icons=${o.liveIcons}`);
-  check('顶栏改为中性底色（不再大面积渐变）', o.topbarGradient === false, `gradient=${o.topbarGradient}`);
+  check('顶栏图标真实渲染（非 0 宽）', o.liveIcons >= 4, `icons=${o.liveIcons}`);
+  check('顶栏改为毛玻璃中性底色（不再大面积渐变）', o.topbarGradient === false, `gradient=${o.topbarGradient}`);
   check(`顶栏高度 = ${wantHeader}（布局计算一致）`, o.topbarHeight === wantHeader, o.topbarHeight);
   if (o.isMobile) {
     check('移动端工作区全屏（无描边/圆角）',
       o.layoutBorder.startsWith('0px') && (o.layoutRadius === '0px' || o.layoutRadius === '0px 0px'),
       `border=${o.layoutBorder} radius=${o.layoutRadius}`);
   } else {
-    check('工作区容器有发丝描边', !!o.layoutBorder && !o.layoutBorder.startsWith('0px'), o.layoutBorder);
-    check('工作区容器大圆角', o.layoutRadius === '16px', o.layoutRadius);
+    check('桌面端独立悬浮面板卡片圆角 = 14px', o.panelRadius === '14px', o.panelRadius);
+    check('桌面端面板带发丝描边阴影', !!o.panelShadow && o.panelShadow !== 'none', o.panelShadow);
   }
-  check('面板本身无重阴影（靠 hairline 分区）', o.panelShadow === 'none', o.panelShadow);
+  check('悬浮草稿工具 Dock 已就位', o.dockExists === true, String(o.dockExists));
   check('面板标题不再是渐变底', o.titleGradient === false, String(o.titleGradient));
   check('工具按钮有过渡动效', !!o.toolTransition && o.toolTransition !== '0s', `duration=${o.toolTransition}`);
   check('用户气泡为主色淡底 + 尾角 5px', o.userBubble.tail === '5px' && o.userBubble.softBg,
@@ -326,8 +330,8 @@ try {
   check('消息入场动画（msg-in）', o.userBubble.anim === 'msg-in' && o.aiBubble.anim === 'msg-in',
     `${o.userBubble.anim}/${o.aiBubble.anim}`);
   check('composer 一体化输入框存在', o.composerExists === true, `radius=${o.composerRadius}`);
-  check('深色模式令牌完整（accent/surface 均变）', o.darkTokens !== null &&
-    o.darkTokens.accent !== o.tokens.accent, JSON.stringify(o.darkTokens));
+  check('浅色护眼模式保持稳定（不强切刺眼反色）', o.darkTokens !== null &&
+    o.darkTokens.surface === o.tokens.surface, JSON.stringify(o.darkTokens));
   check('focus-visible 焦点环规则存在', o.focusRingRule === true);
   check('prefers-reduced-motion 降级规则存在', o.reducedMotionRule === true);
   check('细滚动条规则存在', o.scrollbarRule === true);

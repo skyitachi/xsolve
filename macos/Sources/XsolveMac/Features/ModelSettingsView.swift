@@ -55,19 +55,21 @@ struct ModelSettingsView: View {
 
                 if let t = testMsg { Text(t).font(.footnote).foregroundStyle(.secondary) }
 
-                HStack {
+                HStack(spacing: 10) {
                     Button {
                         Task { await save() }
                     } label: {
                         if busy { ProgressView().controlSize(.small) } else { Text("保存配置") }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.primaryInk)
                     Button("重新读取") { Task { await load() } }
+                        .buttonStyle(.studioSecondary)
                     Spacer()
                 }
             }
-            .padding(18)
+            .padding(20)
         }
+        .background(Color.canvasBG)
         .onAppear { Task { await load() } }
     }
 

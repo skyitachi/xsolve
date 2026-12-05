@@ -165,12 +165,12 @@
     var bar = document.createElement("div");
     bar.id = "guest-banner";
     bar.setAttribute("style", [
-      "position:sticky;top:0;z-index:60;display:flex;gap:8px;align-items:center;flex-wrap:wrap",
-      "padding:6px 10px;font-size:12.5px;background:#fff7ed;color:#9a3412;border-bottom:1px solid #fed7aa",
+      "position:sticky;top:0;z-index:70;display:flex;gap:8px;align-items:center;flex-wrap:wrap",
+      "padding:7px 14px;font-size:12.5px;background:#fef9ec;color:#92400e;border-bottom:1px solid rgba(180,83,9,.18)",
     ].join(";"));
     bar.innerHTML =
-      "<span>🧪 游客试用中" + (guestRemaining(user) ? "（" + guestRemaining(user) + "，到期后数据会自动清理）" : "") + "</span>" +
-      '<a href="/login.html" style="margin-left:auto;color:#9a3412;font-weight:600;">注册正式账号 →</a>';
+      "<span>游客试用中" + (guestRemaining(user) ? "（" + guestRemaining(user) + "，到期后数据会自动清理）" : "") + "</span>" +
+      '<a href="/login.html" style="margin-left:auto;color:#111827;font-weight:600;">注册正式账号 →</a>';
     document.body.insertBefore(bar, document.body.firstChild);
   }
 
@@ -192,21 +192,21 @@
     dlg = document.createElement("dialog");
     dlg.id = "account-dialog";
     dlg.innerHTML = [
-      '<h3>👤 我的账户</h3>',
+      '<h3>我的账户</h3>',
       '<p class="muted" id="account-who"></p>',
       '<p class="muted" id="account-guest" hidden></p>',
       '<div id="account-children" hidden>',
-      '  <label for="account-child-select" style="font-size:13px;display:block;margin-bottom:4px;">查看的孩子：</label>',
-      '  <select id="account-child-select" style="width:100%;padding:6px;"></select>',
+      '  <label for="account-child-select" style="font-size:13px;display:block;margin-bottom:4px;">查看的孩子</label>',
+      '  <select id="account-child-select" style="width:100%;padding:7px 10px;"></select>',
       '  <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;">',
-      '    <button type="button" id="account-invite-btn">➕ 邀请码（孩子注册用）</button>',
-      '    <button type="button" id="account-bindcode-btn">🔗 绑定码（给另一位家长）</button>',
+      '    <button type="button" id="account-invite-btn">生成邀请码（孩子注册）</button>',
+      '    <button type="button" id="account-bindcode-btn">生成绑定码（关联家长）</button>',
       '  </div>',
       '  <p class="muted" id="account-invite-out" hidden></p>',
       '</div>',
       '<nav class="dialog-admin-nav" id="account-nav"></nav>',
-      '<details id="account-pw-box">',
-      '  <summary>🔒 修改密码</summary>',
+      '<details id="account-pw-box" style="margin-top:14px;">',
+      '  <summary style="cursor:pointer;font-size:13px;font-weight:500;">修改密码</summary>',
       '  <label for="account-old-pw" style="font-size:13px;display:block;margin:8px 0 4px;">原密码</label>',
       '  <input id="account-old-pw" type="password" autocomplete="current-password" style="width:100%;padding:8px;font-size:16px;" />',
       '  <label for="account-new-pw" style="font-size:13px;display:block;margin:8px 0 4px;">新密码（至少 6 位）</label>',
@@ -305,7 +305,7 @@
   function guestHint(user) {
     if (!user || !user.is_guest) return "";
     var left = guestRemaining(user);
-    return "🧪 游客试用中" + (left ? "（" + left + "，到期后数据会自动清理）" : "") +
+    return "游客试用中" + (left ? "（" + left + "，到期后数据会自动清理）" : "") +
       " · 注册正式账号可长期保存学习记录";
   }
 

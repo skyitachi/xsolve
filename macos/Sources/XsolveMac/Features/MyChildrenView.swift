@@ -26,21 +26,19 @@ struct MyChildrenView: View {
                         TextField("输入学生绑定码（孩子在账户菜单生成）", text: $bindCodeInput)
                             .textFieldStyle(.roundedBorder)
                         Button("绑定") { Task { await bind() } }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.primaryInkCompact)
                             .disabled(bindCodeInput.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
-                    if let b = bindOutput { Text(b).font(.footnote).foregroundStyle(.secondary) }
+                    if let b = bindOutput { Text(b).font(.footnote).foregroundStyle(Color.textSecondary) }
                 }
-                .padding(14)
-                .background(Color.gray.opacity(0.05)).cornerRadius(12)
+                .cardSurface(padding: 16)
 
                 // 孩子卡片
                 if children.isEmpty {
-                    Text("尚未绑定孩子。让孩子在其账户菜单里生成「绑定码」，然后在上面的输入框绑定。")
-                        .foregroundStyle(.secondary)
-                        .padding(14)
-                        .frame(maxWidth: .infinity)
-                        .background(Color.gray.opacity(0.05)).cornerRadius(12)
+                    EmptyHint(icon: "person.2",
+                              title: "尚未绑定孩子",
+                              detail: "让孩子在其账户菜单里生成「绑定码」，然后在上面的输入框绑定。")
+                        .cardSurface(padding: 16)
                 }
                 ForEach(children) { c in
                     ChildCard(child: c, onUnbind: { await unbind(c) })
@@ -49,18 +47,19 @@ struct MyChildrenView: View {
                 // 邀请码（孩子注册用）
                 VStack(alignment: .leading, spacing: 8) {
                     Text("注册邀请码").font(.headline)
-                    Text("孩子注册账号时填写，7 天内有效。").font(.footnote).foregroundStyle(.secondary)
+                    Text("孩子注册账号时填写，7 天内有效。").font(.footnote).foregroundStyle(Color.textSecondary)
                     HStack {
                         Button("生成邀请码") { Task { await genInvite() } }
+                            .buttonStyle(.studioSecondaryCompact)
                         if let i = inviteOutput { Text(i).font(.callout).textSelection(.enabled) }
                         Spacer()
                     }
                 }
-                .padding(14)
-                .background(Color.gray.opacity(0.05)).cornerRadius(12)
+                .cardSurface(padding: 16)
             }
-            .padding(18)
+            .padding(20)
         }
+        .background(Color.canvasBG)
         .onAppear { Task { await load() } }
     }
 
@@ -146,10 +145,12 @@ private struct ChildCard: View {
                 }
                 .controlSize(.small)
 
-                Button("🔗 生成绑定码（给另一位家长）") { Task { await genBindCode() } }
-                    .controlSize(.small)
+                Button { Task { await genBindCode() } } label: {
+                    Label("生成绑定码（给另一位家长）", systemImage: "link")
+                }
+                .buttonStyle(.studioSecondaryCompact)
 
-                if let b = bindOutput { Text(b).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
+                if let b = bindOutput { Text(b).font(.caption).foregroundStyle(Color.textSecondary).textSelection(.enabled) }
                 Spacer()
             }
 
@@ -162,8 +163,7 @@ private struct ChildCard: View {
                 .frame(height: 160)
             }
         }
-        .padding(14)
-        .background(Color.gray.opacity(0.05)).cornerRadius(12)
+        .cardSurface(padding: 16)
     }
 
     private func MiniStat(_ k: String, _ v: String) -> some View {

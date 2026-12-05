@@ -130,27 +130,35 @@ struct ComposerField: View {
     var placeholder: String = ""
     /// 固定高度（与 Web 端 textarea rows=2 对齐），超出内部滚动
     var height: CGFloat = 52
+    /// 独立使用时自带 Crisp Studio 圆角边框；嵌在一体化 Composer 卡片中可设为 false
+    var bordered: Bool = true
     var onSend: () -> Void
 
     @State private var focused = false
 
     var body: some View {
-        ComposerTextViewRep(text: $text,
-                            placeholder: placeholder,
-                            focused: $focused,
-                            onSend: onSend)
+        let editor = ComposerTextViewRep(text: $text,
+                                         placeholder: placeholder,
+                                         focused: $focused,
+                                         onSend: onSend)
             .frame(height: height)
-            .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(nsColor: .textBackgroundColor).opacity(0.6))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 8)
-                    .stroke(focused ? Color.brand.opacity(0.75) : Color.gray.opacity(0.28),
-                            lineWidth: focused ? 1.5 : 1)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 8))
             .help("Enter 发送，Ctrl+Enter 换行")
+
+        if bordered {
+            editor
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.surface)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(focused ? Color.brand.opacity(0.65) : Color.hairlineStrong,
+                                lineWidth: focused ? 1.5 : 1)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        } else {
+            editor
+        }
     }
 }
 

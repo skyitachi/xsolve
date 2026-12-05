@@ -5,79 +5,78 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>我的孩子 · 小学AI做题助手</title>
-  <meta name="theme-color" content="#4f46e5" />
+  <meta name="theme-color" content="#f3f4f6" />
   <meta name="color-scheme" content="light" />
+  <link rel="stylesheet" href="/design-tokens.css" />
   <style>
-    :root {
-      --brand: #4f46e5; --brand-dark: #4338ca;
-      --bg: #f5f6fb; --card: #fff; --text: #1f2333; --muted: #6b7080;
-      --line: #e3e5ee; --danger: #dc2626; --ok: #059669; --warn: #d97706;
-    }
-    * { box-sizing: border-box; }
-    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
-      font-size: 14px; line-height: 1.55; }
-    .container { max-width: 1040px; margin: 0 auto; padding: 20px 16px calc(40px + env(safe-area-inset-bottom, 0px)); }
+    .container { max-width: 1080px; margin: 0 auto; padding: 24px 18px calc(48px + env(safe-area-inset-bottom, 0px)); }
     header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
-    h1 { font-size: 21px; margin: 0 0 4px; }
-    .subtitle { margin: 0; color: var(--muted); font-size: 13px; }
-    .head-nav { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
-    .back-link { color: var(--brand); text-decoration: none; font-size: 13px; }
-    .back-link:hover { text-decoration: underline; }
-    h2 { font-size: 15px; margin: 26px 0 10px; }
-    h2 .hint { font-size: 12px; color: #9a9aab; font-weight: 400; }
+    h1 { font-size: 21px; font-weight: 650; letter-spacing: -0.02em; margin: 0 0 4px; }
+    .subtitle { margin: 0; color: var(--text-2); font-size: 13px; }
+    .head-nav { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .back-link {
+      display: inline-flex; align-items: center; height: 30px; padding: 0 11px; border-radius: var(--r-sm);
+      border: 1px solid var(--line); background: var(--surface); color: var(--text-2);
+      text-decoration: none; font-size: 12.5px; font-weight: 500;
+    }
+    .back-link:hover { background: var(--surface-3); color: var(--text); text-decoration: none; }
+    h2 { font-size: 15px; font-weight: 650; margin: 24px 0 10px; }
+    h2 .hint { font-size: 12px; color: var(--text-3); font-weight: 400; }
 
-    .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
-      background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
-    button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line);
-      background: #fff; color: var(--text); padding: 7px 11px; touch-action: manipulation; }
-    button:hover { border-color: var(--brand); color: var(--brand); }
-    button.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
-    button.primary:hover { background: var(--brand-dark); color: #fff; }
-    button.danger { color: var(--danger); }
-    button.danger:hover { border-color: var(--danger); color: var(--danger); }
-    button:disabled { opacity: .55; cursor: default; }
-    input[type=text] { font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; }
-    input[type=text]:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px rgba(79,70,229,.12); }
+    .toolbar {
+      display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+      background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-panel); padding: 12px 14px;
+    }
+    button {
+      font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
+      height: 34px; padding: 0 12px; border-radius: var(--r-sm);
+      border: 1px solid var(--line-strong); background: var(--surface); color: var(--text);
+      touch-action: manipulation; transition: background .14s var(--ease);
+    }
+    button:hover { background: var(--surface-3); }
+    button.primary { background: var(--cta); border-color: transparent; color: var(--cta-contrast); font-weight: 600; }
+    button.primary:hover { background: var(--cta-hover); color: var(--cta-contrast); }
+    button.danger { color: var(--danger); border-color: rgba(220,38,38,0.28); }
+    button.danger:hover { background: var(--danger-soft); border-color: var(--danger); }
+    button:disabled { opacity: .5; cursor: default; }
+    input[type=text] { font: inherit; height: 34px; padding: 0 10px; font-size: 14px; }
 
-    .msg { font-size: 12.5px; color: var(--muted); flex: 1 1 100%; min-height: 16px; }
+    .msg { font-size: 12.5px; color: var(--text-2); flex: 1 1 100%; min-height: 16px; }
     .msg.err { color: var(--danger); }
     .msg.ok { color: var(--ok); }
 
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
-    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+    .card { background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-panel); padding: 16px; }
     .card-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-    .card-head .name { font-size: 16px; font-weight: 700; }
-    .card-head .user { color: var(--muted); font-size: 12.5px; }
-    .badge { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: #eef0f7; color: #4b4f60; }
-    .stats { display: flex; gap: 14px; flex-wrap: wrap; margin: 10px 0 4px; }
-    .stat .v { font-size: 17px; font-weight: 700; }
-    .stat .k { font-size: 11.5px; color: var(--muted); }
-    .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
-    .linked { font-size: 11.5px; color: #9a9aab; margin-top: 6px; }
+    .card-head .name { font-size: 16px; font-weight: 650; }
+    .card-head .user { color: var(--text-3); font-size: 12.5px; }
+    .badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+    .stats { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0 4px; }
+    .stat .v { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .stat .k { font-size: 11.5px; color: var(--text-3); }
+    .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+    .linked { font-size: 11.5px; color: var(--text-3); margin-top: 8px; }
 
-    table { width: 100%; border-collapse: collapse; background: var(--card);
-      border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-    th, td { text-align: left; padding: 9px 11px; border-bottom: 1px solid var(--line); font-size: 13px; }
-    th { background: #fafbfe; color: var(--muted); font-weight: 600; }
+    table { width: 100%; border-collapse: collapse; background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-panel); overflow: hidden; }
+    th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
+    th { background: var(--surface-2); color: var(--text-2); font-weight: 600; }
     tr:last-child td { border-bottom: 0; }
-    .empty { color: var(--muted); font-size: 13px; padding: 14px; background: var(--card);
-      border: 1px dashed var(--line); border-radius: 12px; text-align: center; }
+    .empty { color: var(--text-3); font-size: 13px; padding: 18px; background: var(--surface); border: 1px dashed var(--line-strong); border-radius: var(--r-lg); text-align: center; }
     .sess-row { cursor: default; }
-    .muted { color: var(--muted); font-size: 12.5px; }
+    .muted { color: var(--text-3); font-size: 12.5px; }
     .code-list { display: flex; flex-wrap: wrap; gap: 8px; }
-    .code-chip { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 10px; font-size: 12.5px; }
-    .code-chip code { font-weight: 700; letter-spacing: .5px; }
+    .code-chip { border: 1px solid var(--line-strong); background: var(--surface); border-radius: var(--r-sm); padding: 7px 11px; font-size: 12.5px; }
+    .code-chip code { font-weight: 700; letter-spacing: .5px; font-family: var(--font-mono); }
     .code-chip.used { opacity: .55; text-decoration: line-through; }
     #sessionsWrap { margin-top: 8px; }
     @media (max-width: 640px) {
       .grid { grid-template-columns: 1fr; }
       thead { display: none; }
       table, tbody, tr, td { display: block; width: 100%; }
-      table { border: 0; background: transparent; }
-      tr { background: var(--card); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; padding: 8px; }
+      table { box-shadow: none; background: transparent; }
+      tr { background: var(--surface); box-shadow: var(--shadow-panel); border-radius: var(--r-md); margin-bottom: 8px; padding: 10px; }
       td { border: 0; padding: 3px 4px; }
-      td[data-label]::before { content: attr(data-label) "："; color: var(--muted); font-size: 12px; }
+      td[data-label]::before { content: attr(data-label) "："; color: var(--text-3); font-size: 12px; }
     }
   </style>
 </head>
@@ -85,19 +84,19 @@
 <div class="container">
   <header>
     <div>
-      <h1>👨‍👩‍👧 我的孩子</h1>
+      <h1>我的孩子</h1>
       <p class="subtitle" id="subtitle">查看孩子的对话记录与学习档案（只读，不会改动孩子的数据）</p>
     </div>
     <div class="head-nav">
-      <a class="back-link" href="/student-memory.html">🧠 学习档案</a>
-      <a class="back-link" href="/index.html">返回主应用</a>
+      <a class="back-link" href="/student-memory.html">学习档案</a>
+      <a class="back-link" href="/index.html">‹ 返回做题台</a>
       <span class="topbar-actions" style="display:inline-flex;gap:6px;align-items:center;"></span>
     </div>
   </header>
 
   <div class="toolbar">
-    <button class="primary" id="btnInvite">➕ 生成邀请码（孩子注册用）</button>
-    <button id="btnBindInput">🔗 用绑定码绑定孩子/家长</button>
+    <button class="primary" id="btnInvite">生成邀请码（孩子注册用）</button>
+    <button id="btnBindInput">用绑定码绑定孩子 / 家长</button>
     <span id="bindBox" hidden style="display:inline-flex;gap:6px;align-items:center;">
       <input type="text" id="bindCode" placeholder="输入绑定码" style="width:150px;text-transform:uppercase;" />
       <button class="primary" id="btnBindSubmit">绑定</button>

@@ -1,69 +1,76 @@
 import SwiftUI
 
-// MARK: - AI 助教面板（chat-log + 状态指示 + 快捷语 + 输入区）
+// MARK: - AI 助教面板（Crisp Studio v3：阅读区 #FAFBFD + 钴蓝柔气泡 + 一体化白色 Composer）
 
 struct ChatPanel: View {
     @ObservedObject var state: TutorState
     @EnvironmentObject var model: AppModel
-    /// 输入正文存在 state 里（与 Web 端同一个 textarea：既是聊天输入，也是解答图的附言）
     private var input: Binding<String> { $state.draftInput }
 
-    private let quickPrompts: [(String, String)] = [
-        ("要提示", "给我一个提示，但不要直接告诉我答案"),
-        ("检查过程", "请检查我刚才写在草稿区的过程"),
-        ("水平测评", "请评估我的解题水平，并指出我哪里需要加强"),
+    private let quickPrompts: [(label: String, icon: String, prompt: String)] = [
+        ("给个提示", "lightbulb", "给我一个提示，但不要直接告诉我答案"),
+        ("检查草稿", "text.viewfinder", "请检查我刚才写在草稿区的过程"),
+        ("水平测评", "chart.bar", "请评估我的解题水平，并指出我哪里需要加强"),
     ]
 
     var body: some View {
         VStack(spacing: 0) {
-            // 标题栏：模式切换 + 状态 + 清空/新建
-            PanelHeader(title: "AI 助教", icon: "bubble.left.and.bubble.right") {
-                // 学生账号锁学生模式；家长锁家长模式；管理员可切换（与 Web 端 applyRoleUI 一致）
-                if model.user?.role == "admin" {
-                    Picker("", selection: Binding(
-                        get: { state.mode },
-                        set: { newValue in Task { await state.switchMode(newValue) } })) {
-                        Text("学生").tag("student")
-                        Text("家长").tag("parent")
+            PanelHeader(title: "AI 助教", icon: "sparkles") {
+                HStack(spacing: 8) {
+                    if model.user?.role == "admin" {
+                        Picker("", selection: Binding(
+                            get: { state.mode },
+                            set: { newValue in Task { await state.switchMode(newValue) } })) {
+                            Text("学生").tag("student")
+                            Text("家长").tag("parent")
+                        }
+                        .pickerStyle(.segmented)
+                        .controlSize(.small)
+                        .labelsHidden()
+                        .frame(width: 112)
                     }
-                    .pickerStyle(.segmented)
-                    .controlSize(.small)
-                    .labelsHidden()
-                    .frame(width: 120)
-                }
 
-                AiStatusBadge(status: state.status)
+                    AiStatusBadge(status: state.status)
 
-                Button { Task { await state.newChatOverride() } } label: {
-                    Image(systemName: "square.and.pencil")
-                }
-                .buttonStyle(.borderless)
-                .help("新建对话（覆盖当前会话）")
+                    Button { Task { await state.newChatOverride() } } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Color.textSecondary)
+                            .frame(width: 24, height: 24)
+                            .background(Color.surfaceControl, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .help("新建对话（覆盖当前会话）")
 
-                Button { Task { await state.clearHistory() } } label: {
-                    Image(systemName: "eraser")
+                    Button { Task { await state.clearHistory() } } label: {
+                        Image(systemName: "eraser")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(Color.textSecondary)
+                            .frame(width: 24, height: 24)
+                            .background(Color.surfaceControl, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .help("清空当前对话历史（保留会话）")
                 }
-                .buttonStyle(.borderless)
-                .help("清空当前对话历史（保留会话）")
             }
 
-            // 聊天记录（底色对应 Web 端 .chat-log）
+            // 聊天记录（阅读底色 #FAFBFD）
             ScrollViewReader { proxy in
                 ScrollView {
                     if state.entries.isEmpty {
-                        EmptyHint(icon: "bubble.left.and.text.bubble.right",
+                        EmptyHint(icon: "sparkles",
                                   title: "有问题随时问我",
-                                  detail: "也可以先在草稿区写下过程，再让我检查。")
-                            .frame(minHeight: 260)
+                                  detail: "在左侧草稿纸写下演算过程，或直接拍题发给我一起分析。")
+                            .frame(minHeight: 280)
                     } else {
-                        LazyVStack(alignment: .leading, spacing: 12) {
+                        LazyVStack(alignment: .leading, spacing: 14) {
                             ForEach(state.entries) { entry in
                                 ChatEntryView(entry: entry)
                                     .id(entry.id)
                             }
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 14)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 16)
                     }
                 }
                 .background(Color.chatLogBackground)
@@ -74,55 +81,80 @@ struct ChatPanel: View {
                 }
             }
 
-            Divider()
-
-            // 快捷语（胶囊小按钮，对应 Web 端 .chat-actions .quick）
-            HStack(spacing: 6) {
-                ForEach(quickPrompts, id: \.0) { label, prompt in
-                    Button(label) {
-                        state.userMsg(prompt)
-                        Task { await state.runTurn(prompt) }
+            // 底部 Composer 区域（快捷语胶囊 + 一体化圆角白盒输入框）
+            VStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    ForEach(quickPrompts, id: \.label) { item in
+                        Button {
+                            state.userMsg(item.prompt)
+                            Task { await state.runTurn(item.prompt) }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: item.icon)
+                                    .font(.system(size: 11))
+                                Text(item.label)
+                            }
+                        }
+                        .buttonStyle(.capsuleChip)
                     }
-                    .buttonStyle(.capsuleChip)
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 14).padding(.top, 8)
 
-            // 输入区：输入框 + 圆形发送键（HIG：主操作靠近输入位置）
-            HStack(alignment: .bottom, spacing: 8) {
-                ComposerField(text: input,
-                              placeholder: "问我任何问题…",
-                              height: 56,
-                              onSend: { send() })
+                // 一体化白色圆角输入卡片（对齐 Web 端 .composer）
+                VStack(spacing: 0) {
+                    ComposerField(text: input,
+                                  placeholder: "问 AI 助教任何问题，或直接粘贴截图…",
+                                  height: 56,
+                                  bordered: false,
+                                  onSend: { send() })
 
-                if state.turnInFlight {
-                    Button {
-                        state.cancelTurn()
-                    } label: {
-                        CircleIconLabel(icon: "stop.fill", size: 12,
-                                        tint: .red, enabled: true)
+                    HStack(alignment: .center, spacing: 8) {
+                        Text("Enter 发送 · ⌃Enter 换行")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Color.textTertiary)
+                        Spacer()
+                        if state.turnInFlight {
+                            Button {
+                                state.cancelTurn()
+                            } label: {
+                                CircleIconLabel(icon: "stop.fill", size: 11,
+                                                tint: .semanticDanger, enabled: true)
+                            }
+                            .buttonStyle(.plain)
+                            .help("停止生成")
+                        } else {
+                            let canSend = !state.draftInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            Button {
+                                send()
+                            } label: {
+                                CircleIconLabel(icon: "arrow.up", size: 12,
+                                                tint: .inkPrimary, enabled: canSend)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!canSend)
+                            .help("发送（Enter）")
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .help("停止生成")
-                } else {
-                    // macOS 13 没有 buttonBorderShape(.circle)，用圆形底自绘（HIG：主操作圆形图标键）
-                    Button {
-                        send()
-                    } label: {
-                        CircleIconLabel(icon: "arrow.up", size: 13, tint: .brand,
-                                        enabled: !state.draftInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(state.draftInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .help("发送（Enter）")
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 7)
                 }
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.surface)
+                        .shadow(color: Color.black.opacity(0.03), radius: 3, y: 1)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Color.hairlineStrong, lineWidth: 1)
+                )
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .background(.bar)
+            .background(Color.surface)
+            .overlay(alignment: .top) {
+                Rectangle().fill(Color.hairline).frame(height: 1)
+            }
         }
-        // 与 Web 端 .panel-ai 一致：AI 区也能接图，默认按「解答」处理
         .imageDrop(state: state, target: .answer)
     }
 
@@ -142,27 +174,31 @@ struct AiStatusBadge: View {
 
     private var color: Color {
         switch status.kind {
-        case .idle: return .secondary
-        case .thinking: return Color(hex: 0xF59E0B)
-        case .tool: return Color(hex: 0x8B5CF6)
-        case .streaming: return Color.brand
-        case .done: return .green
-        case .error: return .red
-        case .stalled: return .orange
+        case .idle: return .semanticOk
+        case .thinking: return .semanticWarn
+        case .tool: return Color(hex: 0x7C3AED)
+        case .streaming: return .brand
+        case .done: return .semanticOk
+        case .error: return .semanticDanger
+        case .stalled: return .semanticWarn
         }
     }
 
     var body: some View {
         HStack(spacing: 5) {
-            Circle().fill(color).frame(width: 7, height: 7)
-            Text(status.text).font(.caption)
+            Circle().fill(color).frame(width: 6, height: 6)
+            Text(status.text)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(color)
             if status.kind == .thinking || status.kind == .tool || status.kind == .streaming {
-                Text("\(status.elapsed)s").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Text("\(status.elapsed)s")
+                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .foregroundStyle(Color.textSecondary)
             }
         }
-        .padding(.horizontal, 8).padding(.vertical, 3)
-        .background(color.opacity(0.1))
-        .clipShape(Capsule())
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(color.opacity(0.10), in: Capsule())
     }
 }
 
@@ -175,11 +211,12 @@ struct ChatEntryView: View {
         switch entry.kind {
         case .user(let text, let imageData):
             HStack(alignment: .top, spacing: 8) {
-                Spacer()
-                VStack(alignment: .trailing, spacing: 4) {
+                Spacer(minLength: 40)
+                VStack(alignment: .trailing, spacing: 6) {
                     if !text.isEmpty {
                         RichText(text: text, isUserInput: true)
-                            .padding(.horizontal, 12).padding(.vertical, 8)
+                            .padding(.horizontal, 13)
+                            .padding(.vertical, 9)
                             .chatBubble(isUser: true)
                     }
                     if let d = imageData, let img = ImageUtil.image(fromDataURL: d) {
@@ -187,29 +224,47 @@ struct ChatEntryView: View {
                             .resizable()
                             .scaledToFit()
                             .frame(maxWidth: 220)
-                            .cornerRadius(10)
-                            .shadow(color: .black.opacity(0.10), radius: 3, y: 1)
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .stroke(Color.hairline, lineWidth: 1)
+                            )
+                            .shadow(color: .black.opacity(0.06), radius: 4, y: 2)
                     }
                 }
             }
         case .system(let text):
             Text(text)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 11.5))
+                .foregroundStyle(Color.textTertiary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(Color.surfaceControl, in: Capsule())
                 .frame(maxWidth: .infinity, alignment: .center)
                 .multilineTextAlignment(.center)
         case .error(let text):
-            HStack(alignment: .top, spacing: 8) {
-                Text("⚠️").font(.title3)
+            HStack(alignment: .top, spacing: 9) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Color.semanticDanger)
+                    .padding(.top, 1)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("出错了").font(.callout.bold())
-                    Text(text).font(.footnote).foregroundStyle(.red).textSelection(.enabled)
+                    Text("出错了")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color.semanticDanger)
+                    Text(text)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(Color.inkPrimary)
+                        .textSelection(.enabled)
                 }
                 Spacer()
             }
-            .padding(10)
-            .background(Color.red.opacity(0.08))
-            .cornerRadius(10)
+            .padding(11)
+            .background(Color.semanticDangerSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(Color.semanticDanger.opacity(0.22), lineWidth: 1)
+            )
         case .ai(let block):
             AiMessageView(block: block)
         case .tool(let card):
@@ -224,8 +279,16 @@ private struct AiMessageView: View {
     @ObservedObject var block: AiTextBlock
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Color.brand)
+                .frame(width: 24, height: 24)
+                .background(Color.brandSoft, in: Circle())
+                .overlay(Circle().stroke(Color.brand.opacity(0.18), lineWidth: 1))
+                .padding(.top, 1)
+
+            VStack(alignment: .leading, spacing: 6) {
                 RichText(text: block.raw)
                     .frame(maxWidth: 720, alignment: .leading)
                     .overlay(alignment: .bottomTrailing) {
@@ -237,15 +300,18 @@ private struct AiMessageView: View {
                     Button {
                         copyToPasteboard(block.raw)
                     } label: {
-                        Image(systemName: "doc.on.doc")
-                            .font(.system(size: 11))
+                        HStack(spacing: 3) {
+                            Image(systemName: "doc.on.doc")
+                            Text("复制")
+                        }
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.textTertiary)
                     }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(.tertiary)
+                    .buttonStyle(.plain)
                     .help("复制这条回答")
                 }
             }
-            Spacer()
+            Spacer(minLength: 12)
         }
     }
 }
@@ -255,42 +321,56 @@ private struct ToolCardView: View {
     @State private var expanded = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(card.label).font(.callout.bold())
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Image(systemName: "wrench.and.screwdriver")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.brand)
+                Text(card.label)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(Color.inkPrimary)
                 Spacer()
                 if card.running {
                     HStack(spacing: 4) {
                         ProgressView().controlSize(.mini)
-                        Text("运行中…").font(.caption)
+                        Text("运行中…").font(.caption).foregroundStyle(Color.textSecondary)
                     }
                 } else {
                     Text(card.isError ? "失败" : "完成")
-                        .font(.caption)
-                        .foregroundStyle(card.isError ? .red : .green)
+                        .font(.system(size: 11, weight: .semibold))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .foregroundStyle(card.isError ? Color.semanticDanger : Color.semanticOk)
+                        .background(
+                            (card.isError ? Color.semanticDangerSoft : Color.semanticOkSoft),
+                            in: Capsule()
+                        )
                 }
             }
             if !card.args.isEmpty {
                 Text(card.args)
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(Color.textSecondary)
                     .lineLimit(expanded ? nil : 2)
             }
             if let r = card.result {
                 Text(r)
-                    .font(.system(size: 10, design: .monospaced))
+                    .font(.system(size: 11, design: .monospaced))
                     .lineLimit(expanded ? 200 : 4)
-                    .foregroundStyle(card.isError ? Color.red : Color.primary)
+                    .foregroundStyle(card.isError ? Color.semanticDanger : Color.inkPrimary)
                     .textSelection(.enabled)
             }
-            Button(expanded ? "收起" : "展开") { expanded.toggle() }
-                .font(.caption2)
-                .buttonStyle(.link)
+            Button(expanded ? "收起详情" : "展开详情") { expanded.toggle() }
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Color.brand)
+                .buttonStyle(.plain)
         }
-        .padding(10)
-        .background(Color(hex: 0x6366F1).opacity(0.06))
-        .cornerRadius(10)
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(hex: 0x6366F1).opacity(0.2)))
+        .padding(11)
+        .background(Color.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(Color.hairline, lineWidth: 1)
+        )
     }
 }
 
@@ -306,50 +386,61 @@ private struct DiagramCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Label(title, systemImage: "ruler")
-                    .font(.callout.weight(.semibold))
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(Color.inkPrimary)
                 Spacer()
                 if let u = fullURL {
                     Button("在新窗口打开 ↗") { openInBrowser(u) }
-                        .font(.caption)
-                        .buttonStyle(.link)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(Color.brand)
+                        .buttonStyle(.plain)
                 }
             }
             if let u = fullURL {
                 WebViewRep(url: u)
                     .frame(height: height)
-                    .cornerRadius(8)
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.gray.opacity(0.3)))
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .stroke(Color.hairline, lineWidth: 1)
+                    )
                 HStack(spacing: 12) {
                     Slider(value: $height, in: 240...900)
-                    Text("\(Int(height))px").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    Text("\(Int(height))px")
+                        .font(.system(size: 11).monospacedDigit())
+                        .foregroundStyle(Color.textTertiary)
                 }
             }
         }
-        .padding(10)
-        .background(Color.brand.opacity(0.05))
-        .cornerRadius(10)
+        .padding(12)
+        .background(Color.surface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .stroke(Color.hairline, lineWidth: 1)
+        )
     }
 }
-
 
 // MARK: - 圆形图标按钮（发送 / 停止）
 
 struct CircleIconLabel: View {
     let icon: String
-    var size: CGFloat = 13
-    var tint: Color = .brand
+    var size: CGFloat = 12
+    var tint: Color = .inkPrimary
     var enabled: Bool = true
 
     var body: some View {
         Image(systemName: icon)
             .font(.system(size: size, weight: .bold))
             .foregroundStyle(.white)
-            .frame(width: 34, height: 34)
-            .background(Circle().fill(enabled ? tint : Color.gray.opacity(0.35)))
-            .opacity(enabled ? 1 : 0.8)
-            .contentShape(Circle())
+            .frame(width: 30, height: 30)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(enabled ? tint : Color.textTertiary.opacity(0.32))
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }

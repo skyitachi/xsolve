@@ -125,8 +125,9 @@ struct WrongBookView: View {
                     Spacer()
 
                     Button { showCandidates = true } label: { Label("从题库加入", systemImage: "plus.square.dashed") }
-                    Button { startPhotoFlow() } label: { Label("📷 拍照录入", systemImage: "camera") }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.studioSecondaryCompact)
+                    Button { startPhotoFlow() } label: { Label("拍照录入", systemImage: "camera") }
+                        .buttonStyle(.primaryInkCompact)
                 }
                 .padding(10)
 
@@ -536,13 +537,12 @@ struct WrongItemDetail: View {
                             }
                         }
                     }
-                    .padding(10)
-                    .background(Color.gray.opacity(0.05)).cornerRadius(8)
+                    .cardSurface(padding: 12, radius: 10)
                 }
 
                 // 错因标注
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("错因标注").font(.caption.bold())
+                    Text("错因标注").font(.caption.bold()).foregroundStyle(Color.textSecondary)
                     HStack(spacing: 6) {
                         ForEach([""] + errorTypes, id: \.self) { et in
                             Button(et.isEmpty ? "清空" : et) {
@@ -550,32 +550,32 @@ struct WrongItemDetail: View {
                             }
                             .controlSize(.small)
                             .buttonStyle(.bordered)
-                            .tint(item.error_type == et && !et.isEmpty ? .orange : .secondary)
+                            .tint(item.error_type == et && !et.isEmpty ? Color.semanticWarn : .secondary)
                         }
                     }
                     TextEditor(text: $note)
                         .font(.callout)
                         .frame(height: 52)
                         .padding(4)
-                        .background(Color.gray.opacity(0.08)).cornerRadius(8)
+                        .background(Color.surfaceSubtle, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Color.hairline, lineWidth: 1))
                     HStack {
-                        if let n = item.note, !n.isEmpty { Text("已有备注：\(n)").font(.caption).foregroundStyle(.secondary) }
+                        if let n = item.note, !n.isEmpty { Text("已有备注：\(n)").font(.caption).foregroundStyle(Color.textSecondary) }
                         Spacer()
                         Button("保存备注") {
                             Task { await onMeta(nil, note.isEmpty ? "" : note) }
                         }
-                        .controlSize(.small)
+                        .buttonStyle(.studioSecondaryCompact)
                     }
                 }
-                .padding(10)
-                .background(Color.gray.opacity(0.05)).cornerRadius(8)
+                .cardSurface(padding: 12, radius: 10)
 
                 // 行动
                 HStack(spacing: 10) {
                     Button { onRedo() } label: {
-                        Label("✏️ 去重做（计入复习等级）", systemImage: "arrow.counterclockwise")
+                        Label("去重做（计入复习等级）", systemImage: "arrow.counterclockwise")
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.primaryInk)
 
                     Text("在重做页答对会推进等级；这里也可以直接记结果：")
                         .font(.caption).foregroundStyle(.secondary)

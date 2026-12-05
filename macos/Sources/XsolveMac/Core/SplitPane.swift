@@ -139,12 +139,12 @@ final class SplitHandleView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        // 视觉：一条 hairline，悬停时染成主色并加粗
+        // 视觉：Crisp Studio 1px 发丝线，悬停时染成品牌钴蓝 #2563EB 并加粗
         let color: NSColor
         if hovered {
-            color = NSColor(srgbRed: 0x4F / 255.0, green: 0x46 / 255.0, blue: 0xE5 / 255.0, alpha: 1)
+            color = NSColor(srgbRed: 0x25 / 255.0, green: 0x63 / 255.0, blue: 0xEB / 255.0, alpha: 1)
         } else {
-            color = .separatorColor
+            color = NSColor(srgbRed: 0x0F / 255.0, green: 0x17 / 255.0, blue: 0x2A / 255.0, alpha: 0.08)
         }
         color.setFill()
         let lineWidth: CGFloat = hovered ? 2 : 1

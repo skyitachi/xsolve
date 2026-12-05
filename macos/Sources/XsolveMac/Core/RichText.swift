@@ -202,22 +202,25 @@ struct MarkdownWebView: NSViewRepresentable {
           #c{display:flow-root;padding:0 1px;}
           html,body{margin:0;padding:0;background:transparent;
             font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;
-            font-size:\(Int(fontSize))px;line-height:1.65;color:#1f2937;
+            font-size:\(Int(fontSize))px;line-height:1.68;color:#111827;
             word-break:break-word;overflow:hidden;}
-          img{max-width:100%;border-radius:8px;}
-          pre{background:#f3f4f6;padding:8px 10px;border-radius:8px;overflow-x:auto;font-size:12px;}
-          code{font-family:ui-monospace,Menlo,monospace;background:#f3f4f6;padding:1px 4px;border-radius:4px;font-size:12.5px;}
-          pre code{background:none;padding:0;}
-          table{border-collapse:collapse;margin:6px 0;}
-          td,th{border:1px solid #e5e7eb;padding:4px 8px;}
-          blockquote{border-left:3px solid #c7d2fe;margin:6px 0;padding:2px 10px;color:#4b5563;}
-          ul,ol{padding-left:20px;margin:4px 0;}
-          .katex-display{margin:6px 0;overflow-x:auto;}
+          img{max-width:100%;border-radius:10px;}
+          pre{background:#111827;color:#e5e7eb;padding:10px 12px;border-radius:10px;overflow-x:auto;font-size:12px;}
+          code{font-family:ui-monospace,Menlo,monospace;background:#f1f2f6;color:#111827;padding:1.5px 5px;border-radius:5px;font-size:12.5px;}
+          pre code{background:none;color:inherit;padding:0;}
+          table{border-collapse:collapse;margin:8px 0;width:100%;font-size:13px;}
+          th{background:#f8f9fb;color:#525866;font-weight:600;text-align:left;}
+          td,th{border:1px solid rgba(15,23,42,0.09);padding:5px 9px;}
+          blockquote{border-left:3px solid #2563eb;background:#f8f9fb;border-radius:0 8px 8px 0;margin:8px 0;padding:6px 11px;color:#525866;}
+          ul,ol{padding-left:20px;margin:5px 0;}
+          .katex-display{margin:8px 0;padding:8px 12px;border-radius:8px;background:#ffffff;border:1px solid rgba(15,23,42,0.08);overflow-x:auto;}
           @media (prefers-color-scheme:dark){
             html,body{color:#e3e4e8;}
-            pre,code{background:#2b2d33;}
+            pre,code{background:#2b2d33;color:#e3e4e8;}
+            th{background:#26282e;color:#a3a8b3;}
             th,td{border-color:#3d4046;}
-            blockquote{color:#a3a8b3;border-left-color:#4f46e5;}
+            blockquote{background:#24262c;color:#a3a8b3;border-left-color:#3b82f6;}
+            .katex-display{background:#1f2127;border-color:#3d4046;}
           }
         </style></head>
         <body><div id="c"></div>

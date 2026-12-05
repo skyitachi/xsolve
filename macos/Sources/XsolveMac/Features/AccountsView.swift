@@ -24,11 +24,14 @@ struct AccountsView: View {
                     Tag("游客 \(t.guests)")
                     Spacer()
                     Button("清理到期游客") { Task { await purgeGuests() } }
+                        .buttonStyle(.studioSecondaryCompact)
                     Button("审计日志") { showAudit = true }
+                        .buttonStyle(.studioSecondaryCompact)
                     Button("新建账号") { showNew = true }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.primaryInkCompact)
                 }
                 .padding(12)
+                .background(Color.surface)
                 Divider()
             }
             if let m = message {

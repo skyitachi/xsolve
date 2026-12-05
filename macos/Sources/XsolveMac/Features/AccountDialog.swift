@@ -21,20 +21,27 @@ struct AccountDialog: View {
                     .font(.callout)
 
                 if u.is_guest == true {
-                    Text("🧪 游客试用中，到期后数据会自动清理 · 注册正式账号可长期保存学习记录")
-                        .font(.footnote)
-                        .foregroundStyle(.orange)
+                    HStack(spacing: 6) {
+                        Image(systemName: "clock.badge.exclamationmark")
+                            .foregroundStyle(Color.semanticWarn)
+                        Text("游客试用中，到期后数据会自动清理 · 注册正式账号可长期保存学习记录")
+                            .font(.footnote)
+                            .foregroundStyle(Color.semanticWarn)
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.semanticWarnSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
 
                 // 家长：切换查看的孩子 + 邀请码 / 绑定码
                 if u.role == "parent" {
                     Divider()
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("查看的孩子").font(.caption.bold())
+                        Text("查看的孩子").font(.caption.bold()).foregroundStyle(Color.textSecondary)
                         let kids = u.children ?? []
                         if kids.isEmpty {
-                            Text("（尚未绑定孩子，去「我的孩子」页用绑定码绑定）")
-                                .font(.footnote).foregroundStyle(.secondary)
+                            Text("尚未绑定孩子，去「我的孩子」页用绑定码绑定")
+                                .font(.footnote).foregroundStyle(Color.textSecondary)
                         } else {
                             Picker("", selection: Binding(
                                 get: { model.viewStudentId ?? kids.first?.id },
@@ -46,46 +53,57 @@ struct AccountDialog: View {
                             }
                             .pickerStyle(.radioGroup)
                         }
-                        HStack {
-                            Button("➕ 邀请码（孩子注册用）") { Task { await genInvite() } }
-                            Button("🔗 绑定码（给另一位家长）") { Task { await genBindCode() } }
-                                .disabled(kids.isEmpty)
+                        HStack(spacing: 8) {
+                            Button { Task { await genInvite() } } label: {
+                                Label("邀请码（孩子注册）", systemImage: "plus.circle")
+                            }
+                            .buttonStyle(.studioSecondaryCompact)
+
+                            Button { Task { await genBindCode() } } label: {
+                                Label("绑定码（另一家长）", systemImage: "link")
+                            }
+                            .buttonStyle(.studioSecondaryCompact)
+                            .disabled(kids.isEmpty)
                         }
-                        if let c = codeMsg { Text(c).font(.caption).textSelection(.enabled).foregroundStyle(.secondary) }
+                        if let c = codeMsg { Text(c).font(.caption).textSelection(.enabled).foregroundStyle(Color.textSecondary) }
                     }
                 }
 
                 // 修改密码（游客隐藏）
                 if u.is_guest != true {
                     Divider()
-                    DisclosureGroup("🔒 修改密码") {
+                    DisclosureGroup {
                         VStack(alignment: .leading, spacing: 6) {
                             SecureField("原密码", text: $oldPw).textFieldStyle(.roundedBorder)
                             SecureField("新密码（至少 6 位）", text: $newPw).textFieldStyle(.roundedBorder)
                             HStack {
                                 Button("提交修改") { Task { await changePw() } }
+                                    .buttonStyle(.primaryInkCompact)
                                     .disabled(oldPw.isEmpty || newPw.count < 6)
-                                if let m = pwMsg { Text(m).font(.caption).foregroundStyle(.secondary) }
+                                if let m = pwMsg { Text(m).font(.caption).foregroundStyle(Color.textSecondary) }
                             }
                         }
                         .padding(.top, 6)
+                    } label: {
+                        Label("修改密码", systemImage: "lock")
+                            .font(.callout.weight(.medium))
                     }
                 }
             }
 
             Divider()
 
-            // 页面快捷入口（按角色可见性裁剪，与 Web 端 nav 一致）
+            // 页面快捷入口（SF Symbols，零裸 Emoji）
             VStack(alignment: .leading, spacing: 6) {
-                navLink("🧠 学习档案", .memory)
+                navLink("学习档案", icon: "brain", .memory)
                 if model.user?.role == "parent" {
-                    navLink("👨‍👩‍👧 我的孩子", .myChildren)
+                    navLink("我的孩子", icon: "person.2", .myChildren)
                 }
                 if model.user?.is_admin == true {
-                    navLink("评估面板", .eval)
-                    navLink("Prompt 管理", .prompts)
-                    navLink("🔑 模型配置", .modelSettings)
-                    navLink("账号管理", .accounts)
+                    navLink("评估面板", icon: "chart.bar", .eval)
+                    navLink("Prompt 管理", icon: "doc.text", .prompts)
+                    navLink("模型配置", icon: "key", .modelSettings)
+                    navLink("账号管理", icon: "person.3", .accounts)
                 }
             }
 
@@ -99,22 +117,38 @@ struct AccountDialog: View {
                     }
                 }
                 Spacer()
-                Button("关闭") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button("关闭") { dismiss() }
+                    .buttonStyle(.primaryInkCompact)
+                    .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(18)
-        .frame(width: 400, height: 520)
+        .padding(20)
+        .background(Color.surface)
+        .frame(width: 420, height: 520)
     }
 
-    private func navLink(_ label: String, _ page: AppModel.Page) -> some View {
+    private func navLink(_ label: String, icon: String, _ page: AppModel.Page) -> some View {
         Button {
             model.page = page
             dismiss()
         } label: {
-            Text(label).frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 12))
+                    .frame(width: 16)
+                Text(label)
+                    .font(.system(size: 13, weight: .medium))
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10))
+                    .foregroundStyle(Color.textTertiary)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(Color.surfaceSubtle, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
         .buttonStyle(.plain)
-        .foregroundStyle(Color.brand)
+        .foregroundStyle(Color.inkPrimary)
     }
 
     private func genInvite() async {

@@ -23,57 +23,66 @@ struct LoginView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            // 左侧品牌区：HIG 的登录窗常用「中性底 + 一个品牌标记」，
-            // 大面积彩色渐变在 macOS 上显得像网页，这里收掉。
+            // 左侧品牌区（Crisp Studio：柔和冷灰 + 墨黑徽标 + 极简排版）
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 10) {
-                    Image(systemName: "pencil.and.ruler.fill")
+                HStack(spacing: 11) {
+                    Image(systemName: "sparkles")
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(.white)
-                        .frame(width: 38, height: 38)
+                        .frame(width: 40, height: 40)
                         .background(
-                            LinearGradient(colors: [Color.brand, Color(hex: 0x7C3AED)],
+                            LinearGradient(colors: [Color.inkPrimary, Color(hex: 0x334155)],
                                            startPoint: .topLeading, endPoint: .bottomTrailing),
-                            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            in: RoundedRectangle(cornerRadius: 11, style: .continuous)
                         )
+                        .shadow(color: Color.black.opacity(0.14), radius: 4, y: 2)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("小学AI做题助手").font(.system(size: 14, weight: .semibold))
+                        Text("小学AI做题助手")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Color.inkPrimary)
                         Text("题目 · 手写草稿 · AI 助教")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color.textSecondary)
                     }
                 }
 
                 Spacer(minLength: 24)
 
                 Text("把题拍下来，\n让 AI 陪你想明白。")
-                    .font(.system(size: 25, weight: .semibold))
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(Color.inkPrimary)
                     .lineSpacing(5)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("每一步都留在自己的设备上，家长可以看到完整的学习记录。")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                Text("支持工程网格手写演算、苏格拉底式引导和自动错题复习，家长随时查看完整学习档案。")
+                    .font(.system(size: 13.5))
+                    .foregroundStyle(Color.textSecondary)
+                    .lineSpacing(3)
                     .padding(.top, 10)
                     .fixedSize(horizontal: false, vertical: true)
 
                 Spacer(minLength: 24)
 
-                Text(APIClient.shared.baseURL)
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                HStack(spacing: 6) {
+                    Circle().fill(Color.semanticOk).frame(width: 6, height: 6)
+                    Text(APIClient.shared.baseURL)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(Color.textTertiary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
             }
-            .padding(36)
+            .padding(40)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background(.regularMaterial)
+            .background(Color.canvasBG)
 
-            Divider()
+            Rectangle().fill(Color.hairline).frame(width: 1)
 
-            // 右侧表单
+            // 右侧纯白表单区
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(mode == .login ? "登录" : "创建账号")
-                        .font(.system(size: 19, weight: .semibold))
+                    Text(mode == .login ? "登录账号" : "创建账号")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(Color.inkPrimary)
 
                     Picker("", selection: $mode) {
                         ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -127,8 +136,7 @@ struct LoginView: View {
                                 .frame(maxWidth: .infinity)
                         }
                     }
-                    .controlSize(.large)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.primaryInk)
                     .keyboardShortcut(.defaultAction)
                     .disabled(busy || username.isEmpty || password.isEmpty)
 
@@ -138,7 +146,7 @@ struct LoginView: View {
                         Label("游客试用（无需注册）", systemImage: "person.crop.circle.badge.questionmark")
                             .frame(maxWidth: .infinity)
                     }
-                    .controlSize(.large)
+                    .buttonStyle(.studioSecondary)
                     .disabled(busy)
 
                     Divider()
@@ -149,8 +157,9 @@ struct LoginView: View {
                         Label(showServer ? "隐藏服务器设置" : "服务器设置",
                               systemImage: showServer ? "chevron.up" : "server.rack")
                             .font(.footnote)
+                            .foregroundStyle(Color.textSecondary)
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.plain)
 
                     if showServer {
                         VStack(alignment: .leading, spacing: 8) {
@@ -162,16 +171,16 @@ struct LoginView: View {
                             Button("保存并测试连接") {
                                 Task { await testServer() }
                             }
-                            .controlSize(.small)
+                            .buttonStyle(.studioSecondaryCompact)
                         }
                         .cardSurface(padding: 12)
                     }
                 }
-                .padding(32)
+                .padding(34)
             }
-            .frame(width: 400)
+            .frame(width: 410)
             .frame(maxHeight: .infinity)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .background(Color.surface)
         }
         .frame(minWidth: 880, minHeight: 560)
         .onAppear {
