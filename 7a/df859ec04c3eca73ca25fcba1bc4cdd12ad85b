@@ -1,0 +1,22 @@
+macos/Sources/XsolveMac/App.swift
+  h_5a1c62fd74efa2 150-151
+macos/Sources/XsolveMac/Core/PenProbe.swift
+  h_5a1c62fd74efa2 1-276
+macos/Sources/XsolveMac/Features/Tutor/ScratchCanvasView.swift
+  h_5a1c62fd74efa2 11-12,27-30,57-63,66-69,74-90,319
+macos/Sources/XsolveMac/Features/Tutor/ScratchInputView.swift
+  h_5a1c62fd74efa2 1-165
+macos/Sources/XsolveMac/Features/Tutor/TutorState.swift
+  h_5a1c62fd74efa2 9-11,1057-1119,1140-1143,1172-1173,1223-1224,1229,1231-1242,1261-1271
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7adf859ec04c3eca73ca25fcba1bc4cdd12ad85b",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
