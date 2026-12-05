@@ -1,0 +1,14 @@
+backend/db.js
+  h_5a1c62fd74efa2 2488-2491,2493,2495,2498
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "99d90f59a038a87b0eff9f2600dda9696a95371c",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
