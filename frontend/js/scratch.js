@@ -1,6 +1,7 @@
 // ========== Canvas 手写草稿板 ==========
 //
-// 笔画数据结构：[{ t: "pen" | "eraser", p: [{x, y}] }]
+// 笔画数据结构：[{ t: "pen" | "eraser", c: 颜色, p: [{x, y, w}] }]
+// w = 该采样点的线宽（CSS 像素，来自数位笔压感）；手指/鼠标书写时没有该字段。
 // 坐标一律是 **CSS 像素**（相对画布左上角），不是设备像素。
 //
 // 为什么要留全量笔画、而不是只留一张位图：
@@ -13,49 +14,100 @@ var ctx = elCanvas.getContext("2d");
 
 var drawing = false,
   tool = "pen",
-  inkColor = "#111827",
-  lastX = 0,
-  lastY = 0;
+  inkColor = "#111827";
 
-var PEN_WIDTH = 2.6; // 手指写字比鼠标粗，比原来的 2.4 略加一点
+// ---- 线宽 ----
+// 数位笔（XP-Pen / Wacom / Apple Pencil）走 Pointer Events 的 pressure：
+// 轻写细、重写粗。手指与鼠标没有压力值，用固定线宽。
+var PEN_WIDTH = 2.6; // 无压感设备（手指 / 鼠标）
+var PEN_MIN_WIDTH = 1.1; // 笔压最轻
+var PEN_MAX_WIDTH = 4.0; // 笔压最重
+var PEN_WIDTH_GAMMA = 0.65; // <1：轻按不至于细到看不清
 var ERASER_WIDTH = 18;
 
-function strokeStyleFor(t, c) {
-  return t === "eraser"
-    ? { erase: true, color: "rgba(0,0,0,1)", width: ERASER_WIDTH }
-    : { erase: false, color: c || "#111827", width: PEN_WIDTH };
+function pointWidth(p) {
+  return p && p.w > 0 ? p.w : PEN_WIDTH;
 }
 
 // 画一个点：点一下（tap）也应该留下痕迹，否则重放时点按会「消失」
-function drawDot(x, y, style) {
+function drawDot(point, erase, color) {
   ctx.save();
-  ctx.globalCompositeOperation = style.erase ? "destination-out" : "source-over";
-  ctx.fillStyle = style.color;
+  ctx.globalCompositeOperation = erase ? "destination-out" : "source-over";
+  ctx.fillStyle = color || "#111827";
+  const r = Math.max(0.5, (erase ? ERASER_WIDTH : pointWidth(point)) / 2);
   ctx.beginPath();
-  ctx.arc(x, y, style.width / 2, 0, Math.PI * 2);
+  ctx.arc(point.x, point.y, r, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
 
-function drawStroke(stroke) {
+function midOf(a, b) {
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+}
+
+// 增量绘制墨迹：从 st.ctrl 起把新采样点补画上去。
+// 实时书写与「尺寸变化后整笔重放」共用这一个函数 —— 保证重放出来的笔迹
+// 跟写字时看到的一模一样（否则画布 resize 后笔画会突然变细/变直）。
+// st = { head: false, ctrl: 0 }；done=true 表示这一笔已结束，要补收尾段。
+function paintInk(stroke, st, done) {
   const pts = stroke.p;
   if (!pts || !pts.length) return;
-  const style = strokeStyleFor(stroke.t, stroke.c);
-  if (pts.length === 1) {
-    drawDot(pts[0].x, pts[0].y, style);
+  const erase = stroke.t === "eraser";
+  const color = stroke.c || "#111827";
+  const n = pts.length;
+  // 笔压只作用于画笔；橡皮固定 18px，避免压力大时一下擦掉半屏
+  const wOf = (p) => (erase ? ERASER_WIDTH : pointWidth(p));
+
+  if (n === 1) {
+    if (!st.head) drawDot(pts[0], erase, color);
     return;
   }
+
   ctx.save();
-  ctx.globalCompositeOperation = style.erase ? "destination-out" : "source-over";
-  ctx.strokeStyle = style.color;
-  ctx.lineWidth = style.width;
+  ctx.globalCompositeOperation = erase ? "destination-out" : "source-over";
+  ctx.strokeStyle = erase ? "rgba(0,0,0,1)" : color;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
-  ctx.beginPath();
-  ctx.moveTo(pts[0].x, pts[0].y);
-  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
-  ctx.stroke();
+
+  // 起笔段：真实起点 → 前两点的中点
+  if (!st.head) {
+    ctx.lineWidth = (wOf(pts[0]) + wOf(pts[1])) / 2;
+    const m = midOf(pts[0], pts[1]);
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    ctx.lineTo(m.x, m.y);
+    ctx.stroke();
+    st.head = true;
+  }
+
+  // 中段：上一中点 → 以当前采样点为控制点的二次贝塞尔 → 下一中点。
+  // 比直接 lineTo 折线更顺，快速运笔不会出现棱角。
+  for (let i = Math.max(1, st.ctrl); i <= n - 2; i++) {
+    const a = midOf(pts[i - 1], pts[i]);
+    const b = midOf(pts[i], pts[i + 1]);
+    ctx.lineWidth = (wOf(pts[i - 1]) + 2 * wOf(pts[i]) + wOf(pts[i + 1])) / 4;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.quadraticCurveTo(pts[i].x, pts[i].y, b.x, b.y);
+    ctx.stroke();
+  }
+  if (n - 2 > st.ctrl) st.ctrl = n - 2;
+
+  // 收尾段：最后一个中点 → 真实终点，否则抬笔处会缺一小截
+  if (done) {
+    const a = midOf(pts[n - 2], pts[n - 1]);
+    ctx.lineWidth = wOf(pts[n - 1]);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(pts[n - 1].x, pts[n - 1].y);
+    ctx.stroke();
+  }
   ctx.restore();
+}
+
+// 整笔重放（画布尺寸变化、撤销后恢复画面）
+function drawStroke(stroke) {
+  paintInk(stroke, { head: false, ctrl: 0 }, true);
 }
 
 // 按 state.scratchStrokes 重放全部笔画（尺寸变化后恢复画面）
@@ -98,78 +150,219 @@ function undoScratch() {
   redrawScratch();
 }
 
-function pos(e) {
-  const r = elCanvas.getBoundingClientRect();
-  const t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]) || e;
-  return { x: t.clientX - r.left, y: t.clientY - r.top };
+// ============ 输入：Pointer Events ============
+// 数位笔（XP-Pen Deco mini / Wacom / Apple Pencil）在浏览器里是 pointerType="pen"，
+// 带 pressure。踩过的坑：
+//  1) 原来的实现每次 move 都 getBoundingClientRect() → 强制同步布局，笔一快就掉帧；
+//     现在改成「起笔量一次，整笔复用」，只读一次布局。
+//  2) 采样点按 rAF 合帧再画，不会一个事件画一次（数位笔能到 200+Hz）。
+//  3) 掌托：笔刚用过 1.5s 内的触摸一律忽略；两指同时按 → 整笔作废（不留乱线）。
+var PEN_TOUCH_GUARD_MS = 1500;
+var penSeenAt = 0; // 最近一次数位笔事件时间（performance.now）
+var activePointerId = null;
+var activePointerType = "";
+var activeStroke = null;
+var inkState = { head: false, ctrl: 0 };
+var rectCache = null; // 画布在视口中的位置，起笔时刷新
+var rafId = 0;
+// 当前按在屏幕上的手指（按 pointerId 记，不是计数器）：
+// 计数器的加减一旦丢掉一个 pointerup（浏览器会发 pointercancel）就会永久
+// drift 到 >1，手指书写从此失效；用集合 + 主触点重置才自愈。
+var touchIds = new Set();
+
+function invalidateRect() {
+  rectCache = null;
 }
 
-function start(e) {
-  if (drawing) return; // 已有笔画在写，忽略第二个触点（掌托）
-  if (e.touches && e.touches.length > 1) return; // 多指同时按下：不当作书写
-  e.preventDefault();
-  drawing = true;
-  const p = pos(e);
-  lastX = p.x;
-  lastY = p.y;
-  const stroke = { t: tool, c: inkColor, p: [{ x: p.x, y: p.y }] };
+function canvasPoint(e) {
+  if (!rectCache) rectCache = elCanvas.getBoundingClientRect();
+  return { x: e.clientX - rectCache.left, y: e.clientY - rectCache.top };
+}
+
+// 笔压 → 线宽。有些板子在浏览器里拿不到真实压力（恒定 0.5），此时宽度
+// ≈ 2.95px，和手指书写一致，不会细到看不清、也不会突然变粗。
+function widthFromEvent(e) {
+  if (e.pointerType !== "pen") return PEN_WIDTH;
+  let raw = typeof e.pressure === "number" ? e.pressure : 0.5;
+  if (!(raw > 0) || raw > 1) raw = 0.5;
+  return PEN_MIN_WIDTH + (PEN_MAX_WIDTH - PEN_MIN_WIDTH) * Math.pow(raw, PEN_WIDTH_GAMMA);
+}
+
+function beginStroke(e, kind) {
+  invalidateRect(); // 起笔时重新量一次（面板可能刚切过 Tab）
+  const p = canvasPoint(e);
+  p.w = kind === "eraser" ? ERASER_WIDTH : widthFromEvent(e);
+  const stroke = { t: kind, c: inkColor, p: [p] };
   state.scratchStrokes.push(stroke);
-  drawStroke(stroke); // 点按立刻留痕
+  activeStroke = stroke;
+  activePointerId = e.pointerId;
+  activePointerType = e.pointerType || "";
+  inkState = { head: false, ctrl: 0 };
+  drawing = true;
+  paintInk(stroke, inkState, false); // 点按立刻留痕
+  try {
+    elCanvas.setPointerCapture(e.pointerId);
+  } catch (_) {
+    /* 老浏览器没有指针捕获，忽略 */
+  }
 }
 
-function move(e) {
-  if (!drawing) return;
-  // 写到一半手掌搭上来会变成多指：直接结束这一笔，避免拖出一条乱线
-  if (e.touches && e.touches.length > 1) {
-    drawing = false;
-    return;
-  }
-  e.preventDefault();
-  const p = pos(e);
-  const stroke = state.scratchStrokes[state.scratchStrokes.length - 1];
-  if (!stroke) {
-    drawing = false;
-    return;
-  }
-  const style = strokeStyleFor(stroke.t, stroke.c);
-  ctx.save();
-  ctx.globalCompositeOperation = style.erase ? "destination-out" : "source-over";
-  ctx.strokeStyle = style.color;
-  ctx.lineWidth = style.width;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  ctx.beginPath();
-  ctx.moveTo(lastX, lastY);
-  ctx.lineTo(p.x, p.y);
-  ctx.stroke();
-  ctx.restore();
-  lastX = p.x;
-  lastY = p.y;
-  stroke.p.push({ x: p.x, y: p.y });
+function appendPoint(e) {
+  if (!activeStroke) return;
+  const p = canvasPoint(e);
+  p.w = activeStroke.t === "eraser" ? ERASER_WIDTH : widthFromEvent(e);
+  activeStroke.p.push(p);
+  if (!rafId) rafId = requestAnimationFrame(flushInk);
 }
 
-function end() {
+function flushInk() {
+  rafId = 0;
+  if (!activeStroke) return;
+  paintInk(activeStroke, inkState, false);
+}
+
+function endStroke() {
+  if (rafId) {
+    cancelAnimationFrame(rafId);
+    rafId = 0;
+  }
+  if (activeStroke) paintInk(activeStroke, inkState, true); // 补收尾段
+  activeStroke = null;
+  activePointerId = null;
+  activePointerType = "";
+  inkState = { head: false, ctrl: 0 };
   drawing = false;
   scheduleResize(); // 书写期间被跳过的尺寸变化，在这里补上
 }
 
-elCanvas.addEventListener("mousedown", start);
-elCanvas.addEventListener("mousemove", move);
-window.addEventListener("mouseup", end);
-elCanvas.addEventListener("touchstart", start, { passive: false });
-elCanvas.addEventListener("touchmove", move, { passive: false });
-elCanvas.addEventListener("touchend", end);
-elCanvas.addEventListener("touchcancel", end);
+// 掌托 / 双指：这一笔整个作废，画面上不留半截乱线
+function abortStroke() {
+  if (rafId) {
+    cancelAnimationFrame(rafId);
+    rafId = 0;
+  }
+  const s = activeStroke;
+  if (s && state.scratchStrokes[state.scratchStrokes.length - 1] === s) state.scratchStrokes.pop();
+  activeStroke = null;
+  activePointerId = null;
+  activePointerType = "";
+  inkState = { head: false, ctrl: 0 };
+  drawing = false;
+  redrawScratch();
+}
+
+function penRecentlyUsed() {
+  return penSeenAt > 0 && performance.now() - penSeenAt < PEN_TOUCH_GUARD_MS;
+}
+
+function onPointerDown(e) {
+  if (e.pointerType === "pen") penSeenAt = performance.now();
+
+  if (e.pointerType === "touch") {
+    // 新的主触点落下 = 之前的手都抬了：顺手清掉可能残留的 id
+    if (e.isPrimary) touchIds.clear();
+    touchIds.add(e.pointerId);
+    // 两指及以上 = 缩放/翻页/掌托，不是写字；若已有手指笔画在写，直接作废
+    if (touchIds.size > 1) {
+      if (activeStroke && activePointerType === "touch") abortStroke();
+      return;
+    }
+    // 数位笔刚用过：手托压在屏幕上不算书写
+    if (penRecentlyUsed()) return;
+  }
+
+  if (activeStroke) return; // 已有一笔在写，忽略第二个输入源
+
+  // 笔尾橡皮：Wacom / XP-Pen 的翻转笔尖在浏览器里上报 button 5
+  const eraserTip = e.pointerType === "pen" && (e.button === 5 || e.buttons === 32);
+  if (!eraserTip && e.button > 0) return; // 笔侧键（右键）/ 中键不画
+
+  e.preventDefault();
+  beginStroke(e, eraserTip ? "eraser" : tool);
+}
+
+function onPointerMove(e) {
+  if (e.pointerType === "pen") penSeenAt = performance.now();
+  if (!activeStroke || e.pointerId !== activePointerId) return;
+  // 悬停（笔尖没落）不采样：pressure 为 0 且没有按键
+  if (e.pointerType === "pen" && e.pressure === 0 && e.buttons === 0) return;
+  e.preventDefault();
+  appendPoint(e);
+}
+
+function onPointerUp(e) {
+  if (e.pointerType === "touch") touchIds.delete(e.pointerId);
+  if (e.pointerId !== activePointerId) return; // 抬起的不是正在写的那个笔/手指
+  endStroke();
+}
+
+if (window.PointerEvent) {
+  elCanvas.addEventListener("pointerdown", onPointerDown);
+  elCanvas.addEventListener("pointermove", onPointerMove);
+  elCanvas.addEventListener("pointerup", onPointerUp);
+  elCanvas.addEventListener("pointercancel", onPointerUp);
+  // 指针捕获被系统收走（切窗口、休眠唤醒）时也要收笔，否则 drawing 卡住会让 resize 永久跳过
+  elCanvas.addEventListener("lostpointercapture", onPointerUp);
+  window.addEventListener("blur", () => {
+    if (activeStroke) endStroke();
+  });
+  // 笔侧键默认会弹右键菜单，画布上屏蔽掉
+  elCanvas.addEventListener("contextmenu", (e) => e.preventDefault());
+} else {
+  // 极老浏览器兜底：仍然鼠标 + 触摸
+  elCanvas.addEventListener("mousedown", (e) => {
+    if (e.button > 0) return;
+    e.preventDefault();
+    beginStroke(e, tool);
+  });
+  elCanvas.addEventListener("mousemove", (e) => {
+    if (activeStroke) appendPoint(e);
+  });
+  window.addEventListener("mouseup", () => {
+    if (activeStroke) endStroke();
+  });
+  elCanvas.addEventListener(
+    "touchstart",
+    (e) => {
+      if (activeStroke || e.touches.length > 1) return;
+      e.preventDefault();
+      beginStroke(e.touches[0], tool);
+    },
+    { passive: false }
+  );
+  elCanvas.addEventListener(
+    "touchmove",
+    (e) => {
+      if (!activeStroke) return;
+      if (e.touches.length > 1) {
+        abortStroke();
+        return;
+      }
+      e.preventDefault();
+      appendPoint(e.touches[0]);
+    },
+    { passive: false }
+  );
+  elCanvas.addEventListener("touchend", () => {
+    if (activeStroke) endStroke();
+  });
+  elCanvas.addEventListener("touchcancel", () => {
+    if (activeStroke) endStroke();
+  });
+}
 
 // ---- 尺寸变化：防抖，且不打断正在写的笔画 ----
 var _resizeTimer = null;
 function scheduleResize() {
   if (drawing) return;
+  invalidateRect();
   clearTimeout(_resizeTimer);
   _resizeTimer = setTimeout(resizeCanvas, 120);
 }
 window.addEventListener("resize", scheduleResize);
 window.addEventListener("orientationchange", scheduleResize);
+// 面板滚动 / 页面滚动后画布在视口里的位置会变，缓存的 rect 必须失效
+window.addEventListener("scroll", invalidateRect, true);
 
 document.querySelectorAll(".tool").forEach((btn) => {
   if (!btn.dataset.tool) return;
