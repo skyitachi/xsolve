@@ -14,6 +14,7 @@ tools: Read, Edit, Write, Bash, Grep, Glob
 
 ## 硬规则
 
+- **必须遵循 `docs/design-system.md`（Design System v3 · Crisp Studio，浅色护眼现代工作台）**：所有颜色、圆角、卡片、按钮样式统一使用 `Core/Theme.swift` 中的令牌与 ButtonStyle，禁止硬编码 `Color.gray.opacity(0.05)` 或裸 Emoji。
 - **target 是 macOS 13**。`UnevenRoundedRectangle`、`buttonBorderShape(.circle)`、`ContentUnavailableView` 都是 14+，不能用。
 - `swift build` / `swift run` 必须加 `--disable-sandbox`，否则本机 SPM 会失败。
 - 导航侧栏内容必须自绘（`App.swift` 的 `SidebarRow`），不要用 `List(.sidebar)`：系统 sidebar 在拖分隔条时会被切进「紧凑态」，图标和分组头整体消失。

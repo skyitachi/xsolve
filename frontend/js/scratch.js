@@ -13,42 +13,49 @@ var ctx = elCanvas.getContext("2d");
 
 var drawing = false,
   tool = "pen",
+  inkColor = "#111827",
   lastX = 0,
   lastY = 0;
 
 var PEN_WIDTH = 2.6; // 手指写字比鼠标粗，比原来的 2.4 略加一点
 var ERASER_WIDTH = 18;
-var ERASER_COLOR = "#fffef6"; // 与 #scratch 的背景色一致
 
-function strokeStyleFor(t) {
+function strokeStyleFor(t, c) {
   return t === "eraser"
-    ? { color: ERASER_COLOR, width: ERASER_WIDTH }
-    : { color: "#1f2937", width: PEN_WIDTH };
+    ? { erase: true, color: "rgba(0,0,0,1)", width: ERASER_WIDTH }
+    : { erase: false, color: c || "#111827", width: PEN_WIDTH };
 }
 
 // 画一个点：点一下（tap）也应该留下痕迹，否则重放时点按会「消失」
 function drawDot(x, y, style) {
+  ctx.save();
+  ctx.globalCompositeOperation = style.erase ? "destination-out" : "source-over";
   ctx.fillStyle = style.color;
   ctx.beginPath();
   ctx.arc(x, y, style.width / 2, 0, Math.PI * 2);
   ctx.fill();
+  ctx.restore();
 }
 
 function drawStroke(stroke) {
   const pts = stroke.p;
   if (!pts || !pts.length) return;
-  const style = strokeStyleFor(stroke.t);
-  ctx.strokeStyle = style.color;
-  ctx.fillStyle = style.color;
-  ctx.lineWidth = style.width;
+  const style = strokeStyleFor(stroke.t, stroke.c);
   if (pts.length === 1) {
     drawDot(pts[0].x, pts[0].y, style);
     return;
   }
+  ctx.save();
+  ctx.globalCompositeOperation = style.erase ? "destination-out" : "source-over";
+  ctx.strokeStyle = style.color;
+  ctx.lineWidth = style.width;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
   ctx.beginPath();
   ctx.moveTo(pts[0].x, pts[0].y);
   for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
   ctx.stroke();
+  ctx.restore();
 }
 
 // 按 state.scratchStrokes 重放全部笔画（尺寸变化后恢复画面）
@@ -105,7 +112,7 @@ function start(e) {
   const p = pos(e);
   lastX = p.x;
   lastY = p.y;
-  const stroke = { t: tool, p: [{ x: p.x, y: p.y }] };
+  const stroke = { t: tool, c: inkColor, p: [{ x: p.x, y: p.y }] };
   state.scratchStrokes.push(stroke);
   drawStroke(stroke); // 点按立刻留痕
 }
@@ -124,13 +131,18 @@ function move(e) {
     drawing = false;
     return;
   }
-  const style = strokeStyleFor(stroke.t);
+  const style = strokeStyleFor(stroke.t, stroke.c);
+  ctx.save();
+  ctx.globalCompositeOperation = style.erase ? "destination-out" : "source-over";
   ctx.strokeStyle = style.color;
   ctx.lineWidth = style.width;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
   ctx.beginPath();
   ctx.moveTo(lastX, lastY);
   ctx.lineTo(p.x, p.y);
   ctx.stroke();
+  ctx.restore();
   lastX = p.x;
   lastY = p.y;
   stroke.p.push({ x: p.x, y: p.y });
@@ -175,6 +187,23 @@ document.querySelectorAll(".tool").forEach((btn) => {
     document
       .querySelectorAll(".tool[data-tool]")
       .forEach((b) => b.classList.toggle("active", b === btn));
+  });
+});
+
+// 护眼墨水三色切换（选中色点时若正在橡皮模式，自动切回画笔）
+document.querySelectorAll(".ink-dot[data-ink]").forEach((dot) => {
+  dot.addEventListener("click", () => {
+    inkColor = dot.dataset.ink || "#111827";
+    document
+      .querySelectorAll(".ink-dot[data-ink]")
+      .forEach((d) => d.classList.toggle("active", d === dot));
+    if (tool !== "pen") {
+      tool = "pen";
+      const penBtn = document.querySelector('.tool[data-tool="pen"]');
+      document
+        .querySelectorAll(".tool[data-tool]")
+        .forEach((b) => b.classList.toggle("active", b === penBtn));
+    }
   });
 });
 

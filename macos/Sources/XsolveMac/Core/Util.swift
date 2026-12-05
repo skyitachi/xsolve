@@ -134,18 +134,23 @@ enum Cropper {
     }
 }
 
-// MARK: - 十六进制色
+// MARK: - 十六进制色（Design System v3 · Crisp Studio）
 
 extension Color {
-    init(hex: UInt32) {
+    init(hex: UInt32, alpha: Double = 1.0) {
         self.init(
             red: Double((hex >> 16) & 0xFF) / 255,
             green: Double((hex >> 8) & 0xFF) / 255,
-            blue: Double(hex & 0xFF) / 255
+            blue: Double(hex & 0xFF) / 255,
+            opacity: alpha
         )
     }
-    static let brand = Color(hex: 0x4F46E5)
-    static let paperBG = Color(hex: 0xFFFEF6)
+    /// 品牌钴蓝（仅用于高亮/选中/激活态）
+    static let brand = Color(hex: 0x2563EB)
+    static let brandStrong = Color(hex: 0x1D4ED8)
+    static let brandSoft = Color(hex: 0xEFF6FF)
+    /// 工程网格草稿纸底色
+    static let paperBG = Color(hex: 0xFAFBFD)
 }
 
 // MARK: - 复制到剪贴板 / 打开链接

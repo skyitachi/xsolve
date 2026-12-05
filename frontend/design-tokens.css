@@ -1,0 +1,262 @@
+/* ==========================================================================
+   xsolve UI Design System v3 · Crisp Studio（浅色护眼现代工作台）
+   唯一设计规范见 docs/design-system.md，Web 全站所有页面必须引入本文件。
+   ========================================================================== */
+
+:root {
+  /* 表面与中性色（护眼云灰底 + 纯白面板分层） */
+  --bg: #f3f4f6;
+  --bg-subtle: #eaecef;
+  --surface: #ffffff;
+  --surface-2: #f8f9fb;
+  --surface-3: #f1f2f6;
+  --sidebar-bg: #f1f2f5;
+  --chat-bg: #fafbfd;
+
+  /* 线条与边界（1px 发丝线） */
+  --line: rgba(15, 23, 42, 0.075);
+  --line-strong: rgba(15, 23, 42, 0.15);
+
+  /* 文字阶梯 */
+  --text: #111827;
+  --text-2: #525866;
+  --text-3: #868c98;
+
+  /* 主行动色（墨黑 CTA — Linear / Vercel / Notion 范式） */
+  --cta: #111827;
+  --cta-hover: #1f2937;
+  --cta-contrast: #ffffff;
+
+  /* 品牌强调色（克制钴蓝） */
+  --accent: #2563eb;
+  --accent-strong: #1d4ed8;
+  --accent-soft: #eff6ff;
+  --accent-border: rgba(37, 99, 235, 0.16);
+  --accent-ring: rgba(37, 99, 235, 0.16);
+  --accent-contrast: #ffffff;
+
+  /* 语义色 */
+  --ok: #0f766e;
+  --ok-soft: #f0fdfa;
+  --warn: #b45309;
+  --warn-soft: #fef9ec;
+  --danger: #dc2626;
+  --danger-soft: #fef2f2;
+
+  /* 草稿工程纸与深色悬浮工具坞 */
+  --paper: #fafbfd;
+  --paper-grid: rgba(148, 163, 184, 0.13);
+  --paper-line: rgba(15, 23, 42, 0.075);
+  --ink: #111827;
+  --ink-black: #111827;
+  --ink-blue: #2563eb;
+  --ink-red: #dc2626;
+  --dock-bg: rgba(17, 24, 39, 0.90);
+  --dock-text: #e5e7eb;
+  --dock-border: rgba(255, 255, 255, 0.12);
+  --dock-active-bg: rgba(255, 255, 255, 0.18);
+  --dock-active-text: #ffffff;
+
+  /* 圆角阶梯 */
+  --r-xl: 16px;
+  --r-panel: 14px;
+  --r-lg: 12px;
+  --r-md: 10px;
+  --r-sm: 8px;
+
+  /* 投影阶梯 */
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-panel: 0 1px 3px rgba(15, 23, 42, 0.04), 0 0 0 1px rgba(15, 23, 42, 0.075);
+  --shadow-md: 0 6px 18px rgba(15, 23, 42, 0.08);
+  --shadow-dock: 0 12px 30px rgba(15, 23, 42, 0.22);
+  --shadow-lg: 0 20px 50px rgba(15, 23, 42, 0.16);
+
+  /* 动效与尺寸 */
+  --ease: cubic-bezier(.32, .72, .28, 1);
+  --header-h: 52px;
+  --tabbar-h: 60px;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+               "Hiragino Sans GB", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+  --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* 兼容旧别名（方便过渡，业务页统一优先使用上方标准令牌） */
+  --brand: var(--accent);
+  --brand-dark: var(--accent-strong);
+  --card: var(--surface);
+  --muted: var(--text-2);
+
+  color-scheme: light;
+}
+
+/* ---------- 全局基础 ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14.5px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+::selection { background: var(--accent-soft); color: var(--text); }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+.tabular { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--font-mono); }
+
+/* 统一线性图标 */
+.ic {
+  width: 16px; height: 16px; flex: 0 0 auto;
+  fill: none; stroke: currentColor; stroke-width: 1.7;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.ic-sm { width: 14px; height: 14px; }
+.ic-fill { fill: currentColor; stroke: none; }
+
+/* 键盘焦点环 */
+button:focus-visible, input:focus-visible, textarea:focus-visible,
+select:focus-visible, a:focus-visible, label.tool:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* 细滚动条 */
+* { scrollbar-width: thin; scrollbar-color: rgba(15, 23, 42, 0.16) transparent; }
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.16);
+  border-radius: 999px;
+  border: 2.5px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(15, 23, 42, 0.30);
+  background-clip: content-box;
+}
+
+/* ---------- 表单控件基础 ---------- */
+input[type="text"], input[type="password"], input[type="number"],
+input[type="search"], textarea, select {
+  font-family: inherit;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  transition: border-color .15s var(--ease), box-shadow .15s var(--ease), background .15s var(--ease);
+}
+input[type="text"]:focus, input[type="password"]:focus, input[type="number"]:focus,
+input[type="search"]:focus, textarea:focus, select:focus {
+  outline: none;
+  background: var(--surface);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+::placeholder { color: var(--text-3); }
+
+/* ---------- 通用现代组件（供所有子页面复用） ---------- */
+.studio-topbar {
+  position: sticky; top: 0; z-index: 40;
+  min-height: var(--header-h);
+  padding: env(safe-area-inset-top, 0px) 18px 0;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  background: rgba(255, 255, 255, 0.84);
+  -webkit-backdrop-filter: saturate(180%) blur(16px);
+  backdrop-filter: saturate(180%) blur(16px);
+  border-bottom: 1px solid var(--line);
+}
+.studio-topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.studio-back {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 30px; padding: 0 10px; border-radius: var(--r-sm);
+  border: 1px solid var(--line); background: var(--surface);
+  color: var(--text-2); font-size: 13px; font-weight: 500;
+  text-decoration: none; white-space: nowrap;
+  transition: background .15s var(--ease), color .15s var(--ease), border-color .15s var(--ease);
+}
+.studio-back:hover { background: var(--surface-3); color: var(--text); border-color: var(--line-strong); text-decoration: none; }
+.studio-page-title {
+  font-size: 15px; font-weight: 650; letter-spacing: -0.015em;
+  color: var(--text); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.studio-topbar-nav { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.studio-nav-link {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 30px; padding: 0 10px; border-radius: var(--r-sm);
+  font-size: 12.5px; font-weight: 500; color: var(--text-2);
+  text-decoration: none; white-space: nowrap;
+  transition: background .15s var(--ease), color .15s var(--ease);
+}
+.studio-nav-link:hover { background: var(--surface-3); color: var(--text); text-decoration: none; }
+.studio-nav-link.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+.studio-card {
+  background: var(--surface);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-panel);
+  padding: 16px;
+}
+
+.studio-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 34px; padding: 0 14px; border-radius: var(--r-sm);
+  border: 1px solid var(--line-strong); background: var(--surface);
+  color: var(--text); font-family: inherit; font-size: 13px; font-weight: 500;
+  cursor: pointer; white-space: nowrap; touch-action: manipulation;
+  transition: background .15s var(--ease), border-color .15s var(--ease),
+              color .15s var(--ease), transform .12s var(--ease), box-shadow .15s var(--ease);
+}
+.studio-btn:hover { background: var(--surface-3); }
+.studio-btn:active { transform: scale(.97); }
+.studio-btn:disabled { opacity: .5; cursor: not-allowed; }
+.studio-btn-primary {
+  background: var(--cta); color: var(--cta-contrast); border-color: transparent; font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+.studio-btn-primary:hover { background: var(--cta-hover); color: var(--cta-contrast); }
+.studio-btn-accent {
+  background: var(--accent); color: var(--accent-contrast); border-color: transparent; font-weight: 600;
+}
+.studio-btn-accent:hover { background: var(--accent-strong); color: var(--accent-contrast); }
+.studio-btn-soft {
+  background: var(--accent-soft); color: var(--accent); border-color: transparent; font-weight: 600;
+}
+.studio-btn-soft:hover { background: #dbeafe; }
+.studio-btn-danger {
+  background: var(--surface); color: var(--danger); border-color: rgba(220, 38, 38, 0.28);
+}
+.studio-btn-danger:hover { background: var(--danger-soft); border-color: var(--danger); }
+
+/* 弹窗统一 */
+dialog {
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  padding: 22px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+}
+dialog::backdrop {
+  background: rgba(15, 23, 42, 0.32);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+/* 动效降级 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}

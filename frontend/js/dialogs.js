@@ -327,10 +327,14 @@ $("#delete-cancel").addEventListener("click", async (e) => {
 var elManualInputDialog = $("#manual-input-dialog");
 var elManualInputText = $("#manual-input-text");
 
-$("#manual-input-btn").addEventListener("click", () => {
+function openManualInputDialog() {
   elManualInputText.value = "";
   elManualInputDialog.showModal();
   setTimeout(() => elManualInputText.focus(), 100);
+}
+$("#manual-input-btn").addEventListener("click", openManualInputDialog);
+document.querySelectorAll("[data-open-manual]").forEach((btn) => {
+  btn.addEventListener("click", openManualInputDialog);
 });
 
 $("#manual-input-cancel").addEventListener("click", (e) => {

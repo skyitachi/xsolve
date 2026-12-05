@@ -74,9 +74,9 @@ private struct EvalDashboardTab: View {
                                         .frame(width: 110, alignment: .trailing)
                                 }
                             }
-                        } else { Text("暂无评分").foregroundStyle(.secondary) }
+                        } else { Text("暂无评分").foregroundStyle(Color.textSecondary) }
                     }
-                    .padding(14).background(Color.gray.opacity(0.05)).cornerRadius(12)
+                    .cardSurface(padding: 16)
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text("最近 Turns").font(.headline)

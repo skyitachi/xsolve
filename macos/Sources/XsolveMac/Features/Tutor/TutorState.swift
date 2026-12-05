@@ -10,6 +10,7 @@ struct StrokePoint: Codable, Equatable {
 
 struct ScratchStroke: Codable, Equatable {
     var t: String        // pen | eraser
+    var c: String? = nil // 墨水色（#111827 | #2563EB | #DC2626，旧数据无此键默认墨黑）
     var p: [StrokePoint]
 }
 
@@ -1038,17 +1039,40 @@ final class TutorState: ObservableObject {
 final class ScratchModel: ObservableObject {
     @Published var strokes: [ScratchStroke] = []
     @Published var tool: String = "pen"    // pen | eraser
+    @Published var inkHex: String = "#111827"  // #111827 墨黑 | #2563EB 钴蓝 | #DC2626 朱红
+
+    nonisolated static let inkPresets: [(hex: String, label: String, color: Color)] = [
+        ("#111827", "墨黑", Color(hex: 0x111827)),
+        ("#2563EB", "钴蓝", Color(hex: 0x2563EB)),
+        ("#DC2626", "批注红", Color(hex: 0xDC2626)),
+    ]
 
     // 常量对非 MainActor 上下文（如画布光标构造）也要可读，否则 Swift 6 模式下是硬错误
     nonisolated static let penWidth: CGFloat = 2.6
     nonisolated static let eraserWidth: CGFloat = 18
 
+    nonisolated static func color(for hex: String?) -> Color {
+        switch (hex ?? "#111827").uppercased() {
+        case "#2563EB": return Color(hex: 0x2563EB)
+        case "#DC2626": return Color(hex: 0xDC2626)
+        default: return Color(hex: 0x111827)
+        }
+    }
+
+    nonisolated static func nsColor(for hex: String?) -> NSColor {
+        switch (hex ?? "#111827").uppercased() {
+        case "#2563EB": return NSColor(hex: 0x2563EB)
+        case "#DC2626": return NSColor(hex: 0xDC2626)
+        default: return NSColor(hex: 0x111827)
+        }
+    }
+
     var strokeColor: (color: Color, width: CGFloat) {
-        tool == "eraser" ? (Color.paperBG, Self.eraserWidth) : (Color(hex: 0x1F2937), Self.penWidth)
+        tool == "eraser" ? (Color.paperBG, Self.eraserWidth) : (Self.color(for: inkHex), Self.penWidth)
     }
 
     func append(point: StrokePoint) {
-        strokes.append(ScratchStroke(t: tool, p: [point]))
+        strokes.append(ScratchStroke(t: tool, c: tool == "pen" ? inkHex : nil, p: [point]))
     }
 
     func extendLast(point: StrokePoint) {
@@ -1124,26 +1148,30 @@ final class ScratchModel: ObservableObject {
         return "data:image/jpeg;base64," + data.base64EncodedString()
     }
 
-    /// 草稿上屏绘制（SwiftUI Canvas 专用）。
+    /// 草稿上屏绘制（SwiftUI Canvas 专用；橡皮使用 destinationOut 保留底层工程网格）。
     /// ⚠️ 不能用 render(in:)：Canvas 的绘制闭包里 NSGraphicsContext.current 是 nil，
     /// 那条路径会静默 return —— 画布永远是一张白纸（导出能出图，屏幕上却什么都没有）。
     func draw(in ctx: GraphicsContext) {
         for s in strokes {
             let isEraser = s.t == "eraser"
-            let color = isEraser ? Color.paperBG : Color(hex: 0x1F2937)
+            var drawCtx = ctx
+            if isEraser {
+                drawCtx.blendMode = .destinationOut
+            }
+            let color = isEraser ? Color.black : Self.color(for: s.c)
             let w = isEraser ? Self.eraserWidth : Self.penWidth
             if s.p.count == 1 {
                 let r = w / 2
                 let rect = CGRect(x: s.p[0].x - r, y: s.p[0].y - r, width: w, height: w)
-                ctx.fill(Path(ellipseIn: rect), with: .color(color))
+                drawCtx.fill(Path(ellipseIn: rect), with: .color(color))
             } else {
                 var path = Path()
                 path.move(to: CGPoint(x: s.p[0].x, y: s.p[0].y))
                 for pt in s.p.dropFirst() {
                     path.addLine(to: CGPoint(x: pt.x, y: pt.y))
                 }
-                ctx.stroke(path, with: .color(color),
-                           style: StrokeStyle(lineWidth: w, lineCap: .round, lineJoin: .round))
+                drawCtx.stroke(path, with: .color(color),
+                               style: StrokeStyle(lineWidth: w, lineCap: .round, lineJoin: .round))
             }
         }
     }
@@ -1154,11 +1182,11 @@ final class ScratchModel: ObservableObject {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         // 导出铺的是纯白底，橡皮就用白色盖 —— 纸色在这里会留下一道比背景更暗的痕
         let eraser = NSColor.white.cgColor
-        let ink = NSColor(hex: 0x1F2937).cgColor
         for s in strokes {
             let isEraser = s.t == "eraser"
-            ctx.setStrokeColor(isEraser ? eraser : ink)
-            ctx.setFillColor(isEraser ? eraser : ink)
+            let strokeCG = isEraser ? eraser : Self.nsColor(for: s.c).cgColor
+            ctx.setStrokeColor(strokeCG)
+            ctx.setFillColor(strokeCG)
             ctx.setLineWidth(isEraser ? Self.eraserWidth : Self.penWidth)
             ctx.setLineCap(.round)
             ctx.setLineJoin(.round)

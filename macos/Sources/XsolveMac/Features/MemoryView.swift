@@ -68,20 +68,22 @@ struct MemoryView: View {
 
                     // 画像
                     if let p = o.profile {
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: 8) {
                             Text("AI 画像").font(.headline)
-                            HStack(spacing: 12) {
+                            HStack(spacing: 10) {
                                 if let lv = p.level { Tag("水平：\(lv)") }
                                 if let ind = p.independence { Tag("独立性：\(ind)") }
-                                Text("更新于 \(fmtDate(p.updated_at))").font(.caption2).foregroundStyle(.secondary)
+                                Text("更新于 \(fmtDate(p.updated_at))").font(.caption2).foregroundStyle(Color.textTertiary)
                             }
                             if let n = p.narrative, !n.isEmpty {
-                                Text(n).font(.callout).padding(10)
-                                    .background(Color.brand.opacity(0.06)).cornerRadius(8)
+                                Text(n).font(.callout)
+                                    .foregroundStyle(Color.inkPrimary)
+                                    .padding(12)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(Color.brandSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                             }
                         }
-                        .padding(14)
-                        .background(Color.gray.opacity(0.05)).cornerRadius(12)
+                        .cardSurface(padding: 16)
                     }
 
                     // 每日正确率
@@ -90,8 +92,7 @@ struct MemoryView: View {
                             Text("每日正确率（\(days) 天）").font(.headline)
                             DailyAccuracyChart(rows: o.daily)
                         }
-                        .padding(14)
-                        .background(Color.gray.opacity(0.05)).cornerRadius(12)
+                        .cardSurface(padding: 16)
                     }
 
                     HSplitView {
@@ -109,8 +110,9 @@ struct MemoryView: View {
                     ProgressView("加载中…").frame(maxWidth: .infinity).padding(40)
                 }
             }
-            .padding(18)
+            .padding(20)
         }
+        .background(Color.canvasBG)
         .onAppear { Task { await load() } }
         .onChange(of: days) { _ in Task { await load() } }
         .onChange(of: adminStudentId) { _ in Task { await load() } }
@@ -215,12 +217,14 @@ struct MemoryView: View {
                     }
                     Text(f.content ?? "").font(.callout)
                 }
-                .padding(8)
-                .background(Color.gray.opacity(0.05)).cornerRadius(8)
+                .cardSurface(padding: 10, radius: 9)
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.hairline, lineWidth: 1))
     }
 
     private func masteryColor(_ v: Int) -> Color {
@@ -260,10 +264,10 @@ struct Tag: View {
     init(_ text: String) { self.text = text }
     var body: some View {
         Text(text)
-            .font(.caption)
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(Color.brand.opacity(0.1))
-            .clipShape(Capsule())
+            .font(.system(size: 11.5, weight: .semibold))
+            .foregroundStyle(Color.brand)
+            .padding(.horizontal, 9).padding(.vertical, 3)
+            .background(Color.brandSoft, in: Capsule())
     }
 }
 
@@ -273,13 +277,11 @@ struct StatCard: View {
     let color: Color
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.title3.bold()).foregroundColor(color)
+            Text(title).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Color.textSecondary)
+            Text(value).font(.system(size: 20, weight: .bold)).monospacedDigit().foregroundColor(color)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(Color.gray.opacity(0.05))
-        .cornerRadius(10)
+        .cardSurface(padding: 14, radius: 12)
     }
 }
 

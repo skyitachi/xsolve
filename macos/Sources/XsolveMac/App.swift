@@ -243,7 +243,7 @@ struct MainTabView: View {
             // 分组标题被整体藏掉、选中高亮贴死左缘，松手也不恢复（用户截图即此状态）。
             // 自绘后布局只由我们控制，拖动只改列宽，不再有呈现切换。
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 18) {
                     sidebarSection("学习", pages: visiblePages.filter { !$0.isAdminOnly && !$0.isParentOnly })
                     let parentPages = visiblePages.filter(\.isParentOnly)
                     if !parentPages.isEmpty {
@@ -254,31 +254,86 @@ struct MainTabView: View {
                     }
                 }
                 .padding(.horizontal, 10)
-                .padding(.top, 4)
+                .padding(.top, 6)
                 .padding(.bottom, 14)
             }
-            // 侧栏顶部品牌行（HIG：侧栏第一屏给出「这是哪个 app」）
+            .background(Color.sidebarBG)
+            // 侧栏顶部品牌行（Crisp Studio：墨黑徽标 + 极简标题）
             .safeAreaInset(edge: .top, spacing: 0) {
-                HStack(spacing: 8) {
-                    Image(systemName: "pencil.and.ruler.fill")
-                        .font(.system(size: 12, weight: .semibold))
+                HStack(spacing: 9) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.white)
-                        .frame(width: 24, height: 24)
+                        .frame(width: 28, height: 28)
                         .background(
-                            LinearGradient(colors: [Color.brand, Color(hex: 0x7C3AED)],
+                            LinearGradient(colors: [Color.inkPrimary, Color(hex: 0x334155)],
                                            startPoint: .topLeading, endPoint: .bottomTrailing),
-                            in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                         )
+                        .shadow(color: Color.black.opacity(0.12), radius: 2, y: 1)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("小学AI做题助手").font(.system(size: 12.5, weight: .semibold))
-                        Text("题目 · 草稿 · 助教").font(.system(size: 10)).foregroundStyle(.secondary)
+                        Text("小学AI做题助手")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Color.inkPrimary)
+                        Text("题目 · 草稿 · 助教")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(Color.textTertiary)
                     }
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 12)
-                .padding(.vertical, 10)
+                .padding(.vertical, 12)
+                .background(Color.sidebarBG)
             }
-            .navigationSplitViewColumnWidth(min: 196, ideal: 216, max: 280)
+            // 侧栏底部常驻账户卡片（对齐 Crisp Studio 规范）
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Button {
+                    showAccount = true
+                } label: {
+                    HStack(spacing: 9) {
+                        let initial = String((model.user?.label ?? "账").prefix(1)).uppercased()
+                        Text(initial)
+                            .font(.system(size: 11.5, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 26, height: 26)
+                            .background(Color.inkPrimary, in: Circle())
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(model.user?.label ?? "账户")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(Color.inkPrimary)
+                                .lineLimit(1)
+                            Text(roleLabel(model.user))
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(Color.textTertiary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(Color.textTertiary)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .background(
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(Color.surface)
+                            .shadow(color: Color.black.opacity(0.03), radius: 2, y: 1)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .stroke(Color.hairline, lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 10)
+                .background(Color.sidebarBG)
+                .overlay(alignment: .top) {
+                    Rectangle().fill(Color.hairline).frame(height: 1)
+                }
+                .help("账户与家长设置")
+            }
+            .navigationSplitViewColumnWidth(min: 196, ideal: 224, max: 280)
         } detail: {
             switch model.page {
             case .tutor: TutorView()
@@ -310,14 +365,25 @@ struct MainTabView: View {
         }
     }
 
+    private func roleLabel(_ user: User?) -> String {
+        guard let user else { return "未登录" }
+        if user.is_guest == true { return "游客体验" }
+        if user.is_admin { return "管理员" }
+        switch user.role {
+        case "parent": return "家长账号"
+        case "student": return "学生账号"
+        default: return user.role
+        }
+    }
+
     // MARK: 自绘侧栏组件
 
     private func sidebarSection(_ title: String, pages: [AppModel.Page]) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 8)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(Color.textTertiary)
+                .padding(.horizontal, 10)
                 .padding(.bottom, 2)
             ForEach(pages) { p in
                 SidebarRow(page: p, selected: model.page == p) {
@@ -328,33 +394,41 @@ struct MainTabView: View {
     }
 }
 
-/// 侧栏导航行：图标 + 文案，选中用品牌色圆角块（对齐系统侧栏的选中态）
+/// 侧栏导航行（Crisp Studio：选中用纯白悬浮胶囊 + 钴蓝图标 + 轻阴影，悬停极轻底色）
 private struct SidebarRow: View {
     let page: AppModel.Page
     let selected: Bool
     let onSelect: () -> Void
+    @State private var hovered = false
 
     var body: some View {
         Button(action: onSelect) {
             HStack(spacing: 8) {
                 Image(systemName: page.icon)
-                    .font(.system(size: 13))
+                    .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? Color.brand : Color.textSecondary)
                     .frame(width: 18)
                 Text(page.rawValue)
-                    .font(.system(size: 13))
+                    .font(.system(size: 13, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? Color.inkPrimary : Color.textSecondary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .foregroundStyle(selected ? Color.white : Color.primary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6.5)
             .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(selected ? Color.brand : Color.clear)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(selected ? Color.surface : (hovered ? Color.black.opacity(0.04) : Color.clear))
+                    .shadow(color: selected ? Color.black.opacity(0.045) : .clear, radius: 2, y: 1)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(selected ? Color.hairline : Color.clear, lineWidth: 1)
             )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { hovered = $0 }
     }
 }
 

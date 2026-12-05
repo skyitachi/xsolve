@@ -27,7 +27,7 @@ function formatDuration(ms) {
 
 function updateRecordDuration() {
   const elapsed = Date.now() - recordStartTime;
-  elVoiceDuration.textContent = "⏱️ " + formatDuration(elapsed);
+  elVoiceDuration.textContent = formatDuration(elapsed);
 }
 
 function showVoiceStatus(text, type = "info") {

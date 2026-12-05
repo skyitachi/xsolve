@@ -9,11 +9,13 @@
 // v9：批量出题防抖 1.5s→15s，修复「出多道题」逐题刷屏（dialogs.js 变更）
 // v10：弹窗打开时新题只累积不替换（dialogOpen 守卫，防刷屏核心不变量）
 // v11：拆题部分成功时提示用户（chat.js 处理 split_problems_partial）
-const CACHE = 'xsolve-shell-v19';
+// v20：Design System v3（Crisp Studio 极简现代工作台：design-tokens.css + 全站样式重构 + 工程网格草稿纸与墨水三色）
+const CACHE = 'xsolve-shell-v20';
 
 const SHELL = [
   '/',
   '/index.html',
+  '/design-tokens.css',
   '/styles.css',
   '/app.js',
   '/favicon.svg',

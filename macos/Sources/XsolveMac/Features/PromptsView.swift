@@ -61,10 +61,14 @@ struct PromptsView: View {
 
                 HStack {
                     Button("新建版本") { showNew = true }
+                        .buttonStyle(.primaryInkCompact)
                     Spacer()
                     Button("刷新") { Task { await load() } }
+                        .buttonStyle(.studioSecondaryCompact)
                 }
                 .padding(10)
+                .background(Color.surface)
+                .overlay(alignment: .top) { Rectangle().fill(Color.hairline).frame(height: 1) }
             }
             .frame(width: 360)
 
