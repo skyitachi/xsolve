@@ -6,6 +6,9 @@ import SwiftUI
 struct StrokePoint: Codable, Equatable {
     var x: Double
     var y: Double
+    /// 该点的线宽（pt）。数位笔按压力算出来写这里；鼠标 / 手指 / 旧数据没有这一项，
+    /// 渲染时回退到默认笔宽。可选字段，与 Web 端 `p[].w` 同名同义。
+    var w: Double? = nil
 }
 
 struct ScratchStroke: Codable, Equatable {
@@ -1051,6 +1054,69 @@ final class ScratchModel: ObservableObject {
     nonisolated static let penWidth: CGFloat = 2.6
     nonisolated static let eraserWidth: CGFloat = 18
 
+    // 笔压映射（与 Web 端 scratch.js 同一套参数，两端笔迹粗细一致）
+    nonisolated static let penMinWidth: CGFloat = 1.1   // 最轻
+    nonisolated static let penMaxWidth: CGFloat = 4.0   // 最重
+    nonisolated static let penWidthGamma: Double = 0.65 // <1：轻按不至于细到看不清
+
+    /// 压力（0…1）→ 线宽。pressure 为 nil 表示鼠标/触控板等无压感设备，用固定笔宽。
+    nonisolated static func width(forPressure pressure: Double?, isEraser: Bool) -> CGFloat {
+        if isEraser { return eraserWidth }
+        guard var p = pressure, p.isFinite else { return penWidth }
+        if p <= 0 || p > 1 { p = 0.5 }   // 板子在部分驱动下恒返回 0 或异常值
+        return penMinWidth + (penMaxWidth - penMinWidth) * CGFloat(pow(p, penWidthGamma))
+    }
+
+    /// 单个点的线宽：有点记录就用记录值（笔压），没有就用默认笔宽
+    nonisolated static func width(of pt: StrokePoint, isEraser: Bool) -> CGFloat {
+        if isEraser { return eraserWidth }
+        guard let w = pt.w, w.isFinite, w > 0 else { return penWidth }
+        return CGFloat(w)
+    }
+
+    /// 把一笔切成「同宽度」的小段，供绘制 / 导出共用。
+    ///
+    /// 为什么要切：SwiftUI 的 `GraphicsContext.stroke` 一条路径只能有一个 lineWidth，
+    /// 想做「越写越粗」只能一段一 stroke；但逐点 stroke（长笔画几百次）在 Canvas 里很贵。
+    /// 于是以「段基线宽度」为参照，差超过 0.3pt 才切一段 —— 笔压平缓变化时能把
+    /// stroke 次数降一个量级。
+    ///
+    /// ⚠️ 基线不能用滑动平均去追当前宽度：那样差值永远被抹平在阈值以内，整笔会退化成一整段
+    /// （早期版本的 bug，笔迹从头粗到尾）。必须是「本段起点宽度」这个固定参照。
+    nonisolated static func widthRuns(of stroke: ScratchStroke) -> [(width: CGFloat, points: [CGPoint])] {
+        let isEraser = stroke.t == "eraser"
+        let pts = stroke.p
+        guard let first = pts.first else { return [] }
+        if pts.count == 1 {
+            return [(width(of: first, isEraser: isEraser),
+                     [CGPoint(x: first.x, y: first.y)])]
+        }
+        var runs: [(width: CGFloat, points: [CGPoint])] = []
+        var run: [CGPoint] = [CGPoint(x: first.x, y: first.y)]
+        var baseWidth = width(of: first, isEraser: isEraser)
+        for i in 1..<pts.count {
+            let pt = CGPoint(x: pts[i].x, y: pts[i].y)
+            let w = width(of: pts[i], isEraser: isEraser)
+            if abs(w - baseWidth) > 0.3, run.count >= 2 {
+                runs.append((baseWidth, run))
+                run = [run.last!, pt]          // 与上一段重叠一点，接缝不留缺口
+                baseWidth = w
+            } else {
+                run.append(pt)
+            }
+        }
+        runs.append((baseWidth, run))
+        return runs
+    }
+
+    /// 点一下（tap）也要留痕，否则抬笔即消失
+    nonisolated static func dotRect(_ pt: StrokePoint, width w: CGFloat) -> CGRect {
+        CGRect(x: pt.x - Double(w) / 2, y: pt.y - Double(w) / 2,
+               width: Double(w), height: Double(w))
+    }
+
+
+
     nonisolated static func color(for hex: String?) -> Color {
         switch (hex ?? "#111827").uppercased() {
         case "#2563EB": return Color(hex: 0x2563EB)
@@ -1071,8 +1137,10 @@ final class ScratchModel: ObservableObject {
         tool == "eraser" ? (Color.paperBG, Self.eraserWidth) : (Self.color(for: inkHex), Self.penWidth)
     }
 
-    func append(point: StrokePoint) {
-        strokes.append(ScratchStroke(t: tool, c: tool == "pen" ? inkHex : nil, p: [point]))
+    /// 起笔。`toolKind` 可覆盖当前工具（笔尾橡皮 = 临时擦除，不动用户选的画笔）。
+    func append(point: StrokePoint, toolKind: String? = nil) {
+        let t = toolKind ?? tool
+        strokes.append(ScratchStroke(t: t, c: t == "pen" ? inkHex : nil, p: [point]))
     }
 
     func extendLast(point: StrokePoint) {
@@ -1101,7 +1169,8 @@ final class ScratchModel: ObservableObject {
             }
         }
         guard minX.isFinite, minY.isFinite, maxX.isFinite, maxY.isFinite else { return nil }
-        let pad = padding + Self.penWidth
+        // 笔压最大 4pt，留白按最粗笔算，否则重压的笔画边缘会被裁掉
+        let pad = padding + Self.penMaxWidth
         return CGRect(x: minX - pad, y: minY - pad,
                       width: (maxX - minX) + pad * 2, height: (maxY - minY) + pad * 2)
     }
@@ -1151,27 +1220,27 @@ final class ScratchModel: ObservableObject {
     /// 草稿上屏绘制（SwiftUI Canvas 专用；橡皮使用 destinationOut 保留底层工程网格）。
     /// ⚠️ 不能用 render(in:)：Canvas 的绘制闭包里 NSGraphicsContext.current 是 nil，
     /// 那条路径会静默 return —— 画布永远是一张白纸（导出能出图，屏幕上却什么都没有）。
+    ///
+    /// 笔迹按 `widthRuns` 分段绘制，段宽来自笔压 —— 轻写细、重写粗，与 Web 端一致。
     func draw(in ctx: GraphicsContext) {
         for s in strokes {
             let isEraser = s.t == "eraser"
             var drawCtx = ctx
-            if isEraser {
-                drawCtx.blendMode = .destinationOut
-            }
+            if isEraser { drawCtx.blendMode = .destinationOut }
             let color = isEraser ? Color.black : Self.color(for: s.c)
-            let w = isEraser ? Self.eraserWidth : Self.penWidth
-            if s.p.count == 1 {
-                let r = w / 2
-                let rect = CGRect(x: s.p[0].x - r, y: s.p[0].y - r, width: w, height: w)
-                drawCtx.fill(Path(ellipseIn: rect), with: .color(color))
-            } else {
-                var path = Path()
-                path.move(to: CGPoint(x: s.p[0].x, y: s.p[0].y))
-                for pt in s.p.dropFirst() {
-                    path.addLine(to: CGPoint(x: pt.x, y: pt.y))
+            for run in Self.widthRuns(of: s) {
+                if run.points.count == 1 {
+                    let r = run.width / 2
+                    let rect = CGRect(x: run.points[0].x - r, y: run.points[0].y - r,
+                                      width: run.width, height: run.width)
+                    drawCtx.fill(Path(ellipseIn: rect), with: .color(color))
+                } else {
+                    var path = Path()
+                    path.move(to: run.points[0])
+                    for pt in run.points.dropFirst() { path.addLine(to: pt) }
+                    drawCtx.stroke(path, with: .color(color),
+                                   style: StrokeStyle(lineWidth: run.width, lineCap: .round, lineJoin: .round))
                 }
-                drawCtx.stroke(path, with: .color(color),
-                               style: StrokeStyle(lineWidth: w, lineCap: .round, lineJoin: .round))
             }
         }
     }
@@ -1187,20 +1256,20 @@ final class ScratchModel: ObservableObject {
             let strokeCG = isEraser ? eraser : Self.nsColor(for: s.c).cgColor
             ctx.setStrokeColor(strokeCG)
             ctx.setFillColor(strokeCG)
-            ctx.setLineWidth(isEraser ? Self.eraserWidth : Self.penWidth)
             ctx.setLineCap(.round)
             ctx.setLineJoin(.round)
-            if s.p.count == 1 {
-                let pt = CGPoint(x: s.p[0].x, y: s.p[0].y)
-                let r = (isEraser ? Self.eraserWidth : Self.penWidth) / 2
-                ctx.fillEllipse(in: CGRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2))
-            } else {
-                ctx.beginPath()
-                ctx.move(to: CGPoint(x: s.p[0].x, y: s.p[0].y))
-                for pt in s.p.dropFirst() {
-                    ctx.addLine(to: CGPoint(x: pt.x, y: pt.y))
+            for run in Self.widthRuns(of: s) {
+                ctx.setLineWidth(run.width)
+                if run.points.count == 1 {
+                    let p = run.points[0]
+                    let r = run.width / 2
+                    ctx.fillEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: run.width, height: run.width))
+                } else {
+                    ctx.beginPath()
+                    ctx.move(to: run.points[0])
+                    for pt in run.points.dropFirst() { ctx.addLine(to: pt) }
+                    ctx.strokePath()
                 }
-                ctx.strokePath()
             }
         }
     }

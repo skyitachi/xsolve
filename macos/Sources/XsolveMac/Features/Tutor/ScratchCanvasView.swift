@@ -8,7 +8,8 @@ struct ScratchCanvasView: View {
     /// 识别草稿回调（传入则在悬浮 Dock 右侧显示钴蓝「识别草稿」按钮）
     var onRecognize: (() -> Void)? = nil
     var showDock: Bool = true
-    @State private var drawingStroke: Int = -1   // 正在写的笔画下标（-1 = 未在写）
+    /// 悬浮 Dock 的位置（画布坐标）：输入层要让开它，否则 Dock 按钮点不动
+    @State private var dockRect: CGRect = .zero
 
     var body: some View {
         GeometryReader { geo in
@@ -23,25 +24,11 @@ struct ScratchCanvasView: View {
                     model.draw(in: ctx)
                 }
                 .compositingGroup()
+
+                // 输入层：自绘 NSView，读得到数位板笔压（SwiftUI 手势拿不到）
+                ScratchInputView(model: model, cursorTool: model.tool, blockedRegions: blockedRegions)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { g in
-                        let p = StrokePoint(x: Double(g.location.x), y: Double(g.location.y))
-                        if drawingStroke < 0 {
-                            model.append(point: p)
-                            drawingStroke = model.strokes.count - 1
-                        } else {
-                            model.extendLast(point: p)
-                        }
-                    }
-                    .onEnded { _ in
-                        drawingStroke = -1
-                    }
-            )
-            // 光标跟着工具走
-            .overlay(CursorArea(cursor: ScratchCursor.cursor(for: model.tool)))
             // 左上角轻提示（有墨迹后自动淡出，不遮挡演算）
             .overlay(alignment: .topLeading) {
                 if model.strokes.isEmpty {
@@ -67,11 +54,39 @@ struct ScratchCanvasView: View {
                     )
                     .padding(.bottom, 12)
                     .padding(.horizontal, 12)
+                    .background(
+                        GeometryReader { g in
+                            Color.clear.preference(
+                                key: DockFrameKey.self,
+                                value: g.frame(in: .named(Self.canvasSpace)))
+                        }
+                    )
                 }
             }
+            // ⚠️ 必须挂在所有 overlay 之后：preference 只能向祖先传递，
+            // 挂在 overlay 之前就收不到 Dock 上报的位置（输入层会让不开，Dock 点不动）
+            .coordinateSpace(name: Self.canvasSpace)
+            .onPreferenceChange(DockFrameKey.self) { dockRect = $0 }
             .onAppear { model.canvasSize = geo.size }
             .onChange(of: geo.size) { model.canvasSize = $0 }
         }
+    }
+
+    static let canvasSpace = "xsolve-scratch-canvas"
+
+    /// Dock 区域（外扩 6pt）：笔尖擦到胶囊边缘时不要落在画布上
+    private var blockedRegions: [CGRect] {
+        guard showDock, dockRect.width > 1, dockRect.height > 1 else { return [] }
+        return [dockRect.insetBy(dx: -6, dy: -6)]
+    }
+}
+
+/// Dock 在画布坐标系里的位置（用于让输入层放行点击）
+private struct DockFrameKey: PreferenceKey {
+    static var defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let next = nextValue()
+        if next != .zero { value = next }
     }
 }
 
@@ -301,29 +316,5 @@ enum ScratchCursor {
     }
 }
 
-/// 只负责挂光标矩形，不参与事件（hitTest 返回 nil，不会挡住下面的手势）
-struct CursorArea: NSViewRepresentable {
-    let cursor: NSCursor
+/// 光标由输入层（ScratchInputNSView）的 cursorRect 负责，这里只保留生成逻辑
 
-    func makeNSView(context: Context) -> CursorView { CursorView(cursor: cursor) }
-    func updateNSView(_ v: CursorView, context: Context) { v.cursor = cursor }
-
-    final class CursorView: NSView {
-        var cursor: NSCursor {
-            didSet { window?.invalidateCursorRects(for: self) }
-        }
-
-        init(cursor: NSCursor) {
-            self.cursor = cursor
-            super.init(frame: .zero)
-        }
-
-        required init?(coder: NSCoder) { fatalError("不支持") }
-
-        override func resetCursorRects() {
-            addCursorRect(bounds, cursor: cursor)
-        }
-
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    }
-}

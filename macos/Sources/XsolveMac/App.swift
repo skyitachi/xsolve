@@ -147,6 +147,8 @@ struct XsolveApp: App {
         if RichTextProbe.active { RichTextProbe.runAndExit() }
         // 草稿画布探针：合成鼠标事件，验证画笔/橡皮/撤销/导出
         if DrawProbe.active { DrawProbe.runAndExit() }
+        // 数位笔输入层探针：压力判定 / 线宽 / 采样过滤 / Dock 让路
+        if PenProbe.active { PenProbe.runAndExit() }
         // 视觉探针：工具条/画布离屏渲染成 PNG，供人工验收
         if SnapProbe.active { SnapProbe.runAndExit() }
         // 做题区窄栏探针：四种宽度下工具条是否还能完整显示（禁止再被裁）
