@@ -259,6 +259,52 @@ enum PenProbe {
         check("区域判定本身正确（手工区域同样放行）", hit(manualIn) == nil,
               hit(manualIn) == nil ? "→ nil" : "→ \(type(of: hit(manualIn)!))")
 
+        // F. 真实设备上的糟心情况：压力恒 0 / 越界 / 笔尾橡皮走 otherMouse / 抢焦点
+        log("-- 真实设备兜底")
+        let wZero = ScratchModel.width(forPressure: 0, isEraser: false)
+        check("驱动落笔首帧报压力 0 时退回中值（不会画成 1.1pt 细丝）",
+              abs(wZero - wMid) < 0.01 && wZero > ScratchModel.penMinWidth + 0.5,
+              String(format: "p=0 → %.2fpt（中值 %.2f）", wZero, wMid))
+        let wOver = ScratchModel.width(forPressure: 1.7, isEraser: false)
+        check("压力越界（>1）也退回中值，不会超出最大笔宽",
+              abs(wOver - wMid) < 0.01 && wOver <= ScratchModel.penMaxWidth,
+              String(format: "p=1.7 → %.2fpt", wOver))
+
+        penModel.tool = "pen"
+        inputView.otherMouseDown(with: event(.otherMouseDown, at: CGPoint(x: 300, y: 180)))
+        inputView.otherMouseDragged(with: event(.otherMouseDragged, at: CGPoint(x: 340, y: 180)))
+        inputView.otherMouseUp(with: event(.otherMouseUp, at: CGPoint(x: 340, y: 180)))
+        spin(0.05)
+        check("笔尾橡皮走 otherMouse（button 5）也能擦", penModel.strokes.last?.t == "eraser",
+              "t = \(penModel.strokes.last?.t ?? "-")")
+
+        let responderBefore = win.firstResponder
+        inputView.mouseDown(with: event(.leftMouseDown, at: CGPoint(x: 150, y: 150)))
+        inputView.mouseUp(with: event(.leftMouseUp, at: CGPoint(x: 150, y: 150)))
+        spin(0.05)
+        check("落笔不抢第一响应者（不踢掉输入框光标/输入法）",
+              win.firstResponder === responderBefore,
+              "firstResponder = \(type(of: win.firstResponder))")
+
+        let diagOn = ProcessInfo.processInfo.environment["XSOLVE_PEN_DEBUG"] == "1"
+        let diagLabels = inputView.subviews.compactMap { $0 as? NSTextField }
+        if diagOn {
+            check("调试模式下诊断标签已建出", diagLabels.count == 1,
+                  "子视图 \(inputView.subviews.count) 个")
+            let text = diagLabels.first?.stringValue ?? ""
+            check("诊断标签有内容（事件类型 / 压力 / 线宽）",
+                  text.contains("p=") && text.contains("pt") && !text.isEmpty,
+                  "「\(text)」")
+            check("诊断标签不拦截落笔（hitTest 固定返回输入层）",
+                  diagLabels.first.map { $0.isHidden == false } ?? false
+                  && hit(CGPoint(x: inputView.bounds.width - 30,
+                                 y: inputView.bounds.height - 14)) === inputView,
+                  "右上角仍可落笔")
+        } else {
+            check("诊断标签默认不建（XSOLVE_PEN_DEBUG 未开）", diagLabels.isEmpty,
+                  "子视图 \(inputView.subviews.count) 个")
+        }
+
         log(failures == 0 ? "\n全部通过" : "\n\(failures) 项失败")
         log("日志：\(logURL.path)")
         exit(failures == 0 ? 0 : 1)

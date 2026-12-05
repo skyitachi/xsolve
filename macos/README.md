@@ -69,6 +69,36 @@ swift run XsolveMac --uisend --base http://localhost:8765        # 真登录 + �
   `windows=0` 时任何 `created` 都是假数据），断言 `created` 每条新消息只 +1、`live` 有回落。
 - 主线程被卡死时只有后台线程能跑，探针带 30s 看门狗，卡住也会写出结论并 `exit 2`。
 
+## 数位板手写（笔压）
+
+草稿区的输入层是自绘的 `ScratchInputNSView`（`Features/Tutor/ScratchInputView.swift`），不是 SwiftUI 的
+`DragGesture` —— 后者只给坐标，**拿不到笔压**。这一层直接读 `NSEvent` 的 tablet 事件
+（`subtype == .tabletPoint` 或 `pointingDeviceType == .pen`）取 `pressure`，再按与 Web 端**同一套参数**
+映射线宽（1.1–4.0pt，gamma 0.65；无压感设备固定 2.6pt）。渲染与导出共用 `ScratchModel.widthRuns(of:)`
+分段，所以屏幕上的粗细和导出的图片一致。
+
+⚠️ **必须装厂商驱动**（XP-Pen / 绘王的 macOS 驱动，装完在「系统设置 → 隐私与安全性」授权后重启）。
+不装驱动时系统只把它当普通 HID 鼠标：能画、但**不会产生 tablet 事件，压感恒为 0**，
+这不是客户端 bug。装完驱动后若仍无压感，用下面的诊断开关一眼分辨：
+
+```bash
+XSOLVE_PEN_DEBUG=1 ./macos/XsolveMac.app/Contents/MacOS/XsolveMac
+# 或开发态：XSOLVE_PEN_DEBUG=1 swift run --disable-sandbox XsolveMac
+```
+
+开启后草稿区右上角常驻一行 `tabletPoint · pen · p=0.31 · pen 2.9pt`：`p` 随力度变化＝正常；
+一直是 `mouse · device? · p=—` ＝驱动没把压感交给系统。默认关闭（连标签视图都不建）。
+
+笔尾橡皮：免驱时多映射为右键，装驱动后是 button 5（AppKit 的 `otherMouse`），两条路都接，
+擦除只是临时换工具，不会改你当前选的画笔。
+
+```bash
+swift run --disable-sandbox XsolveMac --uipen    # 25 项：压力判定 / 线宽映射 / 分段 / 渲染粗细 / 事件层 / Dock 让路
+```
+
+探针用合成事件验通道，但**合成事件造不出真 tablet 事件**（`NSEvent.mouseEvent` 的 subtype 只能是 mouse），
+所以「这块板子到底给不给压力」只能插上真板子看诊断行。
+
 ## 与 Web 端的实现差异（踩过的坑）
 
 - **SSE 分帧不能靠 `AsyncBytes.lines`**：它不产出空行，拼不回 `\n\n` 分隔符，会一条事件都收不到且不报错。已改为按字节扫描。
