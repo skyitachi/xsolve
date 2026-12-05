@@ -1059,6 +1059,10 @@ button, .tool, .mobile-tab, .chat-action-btn, .mode-btn, label.tool { -webkit-us
   .topbar-actions { gap: 2px; }
   .topbar button, .topbar a.icon-btn { min-width: 34px; height: 34px; padding: 0 6px; }
   .topbar-divider { margin: 0 2px; }
+  /* 窄屏账户按钮只留头像圆：顶栏一排图标 + 用户名在 360px 设备上会撑出 20px，
+     整页出现横向滚动条（顶部头像被裁掉就是这个原因）。 */
+  #account-btn { padding: 0 6px 0 4px; }
+  #account-btn .acct-name { display: none; }
 
   /* 布局：Tab 切换 */
   .layout {
