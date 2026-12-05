@@ -1,0 +1,16 @@
+frontend/js/scratch.js
+  h_5a1c62fd74efa2 3-4,17,19-25,28-29,33,35-37,39,44-52,55-62,65,67-68,71-104,108-112,153-174,177-179,182-206,210-233,238-352,358,364-365
+frontend/sw.js
+  h_5a1c62fd74efa2 13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f8eebec0be446bdc95f2718f2653d60c02bac25b",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
