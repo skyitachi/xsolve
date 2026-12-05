@@ -2485,13 +2485,17 @@ function recordLoginAttempt({ username, ip, success, reason, user_agent }) {
 function countRecentFailedAttempts({ username, ip, windowSeconds }) {
   getDb();
   const since = Math.floor(Date.now() / 1000) - Math.max(1, windowSeconds);
+  // ⚠️ 只统计「真的验密失败」的行。被限流拒绝的那次请求本身也是 success=0，
+  // 若把它算进来，用户在封禁期内每重试一次就会把窗口往后推一次 ——
+  // 于是「请 15 分钟后再试」变成「一直试一直锁」，实测会永久锁死。
+  const counting = "success = 0 AND COALESCE(reason, '') <> 'rate_limited'";
   const byUserIp = (username && ip)
-    ? db.prepare('SELECT COUNT(*) AS c FROM login_attempts WHERE username = ? AND ip = ? AND success = 0 AND created_at >= ?').get(username, ip, since).c
+    ? db.prepare(`SELECT COUNT(*) AS c FROM login_attempts WHERE username = ? AND ip = ? AND ${counting} AND created_at >= ?`).get(username, ip, since).c
     : (username
-      ? db.prepare('SELECT COUNT(*) AS c FROM login_attempts WHERE username = ? AND success = 0 AND created_at >= ?').get(username, since).c
+      ? db.prepare(`SELECT COUNT(*) AS c FROM login_attempts WHERE username = ? AND ${counting} AND created_at >= ?`).get(username, since).c
       : 0);
   const byIp = ip
-    ? db.prepare('SELECT COUNT(*) AS c FROM login_attempts WHERE ip = ? AND success = 0 AND created_at >= ?').get(ip, since).c
+    ? db.prepare(`SELECT COUNT(*) AS c FROM login_attempts WHERE ip = ? AND ${counting} AND created_at >= ?`).get(ip, since).c
     : 0;
   return { by_user_ip: byUserIp, by_ip: byIp };
 }
