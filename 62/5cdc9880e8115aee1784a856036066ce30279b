@@ -1,0 +1,18 @@
+macos/Sources/XsolveMac/App.swift
+  h_5a1c62fd74efa2 165-166
+macos/Sources/XsolveMac/Core/DockProbe.swift
+  h_5a1c62fd74efa2 1-177
+macos/Sources/XsolveMac/Features/Tutor/ScratchCanvasView.swift
+  h_5a1c62fd74efa2 182,184,241-243
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "625cdc9880e8115aee1784a856036066ce30279b",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
