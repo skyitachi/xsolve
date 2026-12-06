@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 // MARK: - 登录页（login.html 对应）
 // 登录 / 注册（学生须邀请码）/ 游客试用；服务器地址与自签证书开关也在这里配。
@@ -123,6 +124,16 @@ struct LoginView: View {
                             .font(.footnote)
                             .foregroundStyle(.red)
                             .fixedSize(horizontal: false, vertical: true)
+                        // 局域网连不上时给一键直达，省得用户翻三层设置
+                        if e.contains("本地网络") {
+                            Button("打开「本地网络」设置") {
+                                if let u = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_LocalNetwork") {
+                                    NSWorkspace.shared.open(u)
+                                }
+                            }
+                            .buttonStyle(.link)
+                            .font(.footnote)
+                        }
                     }
 
                     Button {

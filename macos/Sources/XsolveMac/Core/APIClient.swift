@@ -65,6 +65,9 @@ final class APIClient: ObservableObject {
         cfg.httpShouldSetCookies = true
         cfg.timeoutIntervalForRequest = 300      // SSE turn 可能很长（视觉识别 + 多轮工具）
         cfg.timeoutIntervalForResource = 3600
+        // 注意：这里**不要**开 waitsForConnectivity。开了之后「本地网络权限被拒」
+        // 不会立刻失败，而是静默等到 timeoutIntervalForResource（本项目 3600s）——
+        // 表现为界面卡一小时，比原来的秒失败糟得多。
         return URLSession(configuration: cfg, delegate: delegate, delegateQueue: nil)
     }
 
@@ -159,7 +162,39 @@ final class APIClient: ObservableObject {
         } catch let e as APIError {
             throw e
         } catch {
-            throw APIError.network(error.localizedDescription)
+            throw Self.mapNetworkError(error, baseURL: baseURL)
+        }
+    }
+
+    /// 把 URLError 翻成人能照着做的中文。`-1009` 尤其需要——它的官方文案
+    /// 「The Internet connection appears to be offline」在局域网部署里几乎总是误导向：
+    /// 真实原因是 macOS 的「本地网络」权限没给（缺 Info.plist 的 NSLocalNetworkUsageDescription
+    /// 时系统连弹窗都不弹，直接静默拒绝）。
+    static func mapNetworkError(_ error: Error, baseURL: String) -> APIError {
+        guard let ue = error as? URLError else {
+            return .network(error.localizedDescription)
+        }
+        switch ue.code {
+        case .notConnectedToInternet:
+            let isLAN = baseURL.contains("192.168.")
+                || baseURL.contains("10.") || baseURL.hasPrefix("http://172.")
+                || baseURL.contains(".local")
+            if isLAN {
+                return .network("""
+                    系统拦住了对局域网的访问（macOS「本地网络」权限）。
+                    请到「系统设置 → 隐私与安全性 → 本地网络」把本 App 打开，然后完全退出并重开 App。
+                    """
+                    + "\n（原始错误：\(ue.localizedDescription)）")
+            }
+            return .network(ue.localizedDescription)
+        case .timedOut:
+            return .network("连接超时：\(baseURL) 没有响应，确认地址端口正确且服务在跑。")
+        case .cannotConnectToHost, .cannotFindHost:
+            return .network("连不到 \(baseURL)：\(ue.localizedDescription)")
+        case .appTransportSecurityRequiresSecureConnection:
+            return .network("HTTP 明文被系统拦了（ATS）。用打包好的 .app 运行，裸 swift run 没有 Info.plist。")
+        default:
+            return .network(ue.localizedDescription)
         }
     }
 

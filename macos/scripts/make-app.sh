@@ -50,6 +50,12 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <string>用于把语音实时转写为题目文本。</string>
     <key>NSCameraUsageDescription</key>
     <string>用于拍题（连续互通相机 / 内置摄像头）。</string>
+    <!-- ⚠️ macOS 15+ 起访问「局域网地址」（如 http://192.168.x.x:8765）要「本地网络」权限。
+         缺这个 key 时系统**不弹窗、静默拒绝**，URLSession 只会报 -1009
+         “The Internet connection appears to be offline”。localhost 不受此限制，
+         所以「本机能开网页、App 却连不上 NAS」多半就是这条。 -->
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>用于连接你在局域网内部署的做题服务（如 NAS 上的 192.168.x.x:8765）。</string>
     <key>NSAppTransportSecurity</key>
     <dict>
         <!-- 局域网部署常是 http://<内网IP> 或自签名 https，放开 ATS 限制 -->
@@ -58,6 +64,12 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </dict>
 </plist>
 PLIST
+
+# Ad-hoc 签名。不签名时 TCC（隐私权限库）认不出这是「同一个 App」，
+# 「本地网络」权限的授予/拒绝记录可能对不上 bundle id —— 表现就是
+# 「设置里明明允许了，重开还是连不上」。ad-hoc 签名不需要开发者账号，本地够用。
+echo "==> codesign (ad-hoc)"
+codesign --force --deep --sign - "$APP" 2>&1 | sed 's/^/    /' || echo "    签名失败（不影响本机使用，但本地网络权限可能不稳定）"
 
 echo "==> 已生成 $APP"
 echo "    运行：open $APP   （或双击）"
