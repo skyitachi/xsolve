@@ -1,0 +1,16 @@
+macos/Sources/XsolveMac/App.swift
+  h_5a1c62fd74efa2 198-206
+macos/Sources/XsolveMac/Features/Tutor/UploadFlow.swift
+  h_5a1c62fd74efa2 265-266,268-278,281-290,293-294,296,298,300-302,304-305,309,313-325,330,334-364,369-378,382-387,390-391,393,398-410,413-446,452,456-459,464-465
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8d8601616488f5dbf597d3f6fc257277d04499c9",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
