@@ -262,113 +262,207 @@ extension View {
 
 final class CameraWindow: NSObject, AVCapturePhotoCaptureDelegate {
     static let shared = CameraWindow()
-    private var session = AVCaptureSession()
+
+    private let session = AVCaptureSession()
     private let output = AVCapturePhotoOutput()
+
+    /// ⚠️ AVCaptureSession 的**全部**配置与 start/stop 只允许在这个串行队列上做。
+    ///
+    /// 原实现是「主线程 beginConfiguration/addInput/commitConfiguration」+
+    /// 「全局并发队列 startRunning」，两条线程同时进 CMIO，会踩到 session 内部对象
+    /// 的释放 —— 崩溃表现为 objc_release 收到坏指针（EXC_BAD_ACCESS at
+    /// AutoreleasePoolPage::releaseUntil，栈里没有我方任何帧，极难倒查）。
+    /// 这类竞态在「刚授予相机权限、session 第一次真正起来」时最容易命中。
+    private let sessionQueue = DispatchQueue(label: "cn.xsolve.mac.camera.session")
+    private var configured = false
+
     private var onShot: ((NSImage) -> Void)?
     private var window: NSWindow?
+    private weak var previewLayer: AVCaptureVideoPreviewLayer?
+
+    private static var traceOn: Bool {
+        ProcessInfo.processInfo.environment["XSOLVE_CAM_DEBUG"] == "1"
+            || UserDefaults.standard.bool(forKey: "XsolveCamDebug")
+    }
+    private static func trace(_ msg: @autoclosure () -> String) {
+        guard traceOn else { return }
+        NSLog("[cam] %@", msg())
+    }
 
     func show(_ onShot: @escaping (NSImage) -> Void) {
+        let status = AVCaptureDevice.authorizationStatus(for: .video)
+        Self.trace("show() auth=\(status.rawValue)")
         self.onShot = onShot
-        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        switch status {
         case .authorized:
-            start()
+            present()
         case .notDetermined:
-            AVCaptureDevice.requestAccess(for: .video) { ok in
+            // 权限弹窗是系统模态：这里只登记回调，拿到结果再回主线程开窗，
+            // 绝不在回调里直接弹我们自己的 alert（嵌套模态很容易出事）。
+            AVCaptureDevice.requestAccess(for: .video) { [weak self] ok in
                 DispatchQueue.main.async {
-                    if ok { self.start() } else {
-                        self.onShot = nil
-                        Self.noCameraAlert("相机权限被拒绝，请在 系统设置 → 隐私与安全性 → 相机 中允许本应用。")
-                    }
+                    guard let self else { return }
+                    if ok { self.present() } else { self.abort("相机权限被拒绝，请在 系统设置 → 隐私与安全性 → 相机 中允许本应用。") }
                 }
             }
         default:
-            Self.noCameraAlert("相机权限被拒绝，请在 系统设置 → 隐私与安全性 → 相机 中允许本应用。")
+            abort("相机权限被拒绝，请在 系统设置 → 隐私与安全性 → 相机 中允许本应用。")
         }
     }
 
-    private static func noCameraAlert(_ msg: String) {
+    /// 主线程：建窗口、挂预览层、然后交给 sessionQueue 起 session
+    private func present() {
+        guard window == nil else { return }      // 连点两下不要开两个窗
+        // 先配置好再挂预览层（Apple 示例的顺序：configure → preview.session → start）。
+        // 反过来的话预览层会观察一个「正在被另一线程加输入」的 session。
+        sessionQueue.sync { [weak self] in self?.configureIfNeeded() }
+        let layer = AVCaptureVideoPreviewLayer(session: session)
+        layer.videoGravity = .resizeAspectFill
+        previewLayer = layer
+
+        let host = CameraPreviewHost(layer: layer,
+                                     onShot: { [weak self] in self?.capture() },
+                                     onCancel: { [weak self] in self?.dismiss() })
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 520),
+                         styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        w.title = "📷 拍题（连续互通相机 / 内置摄像头）"
+        w.contentView = host
+        w.delegate = self
+        w.center()
+        w.makeKeyAndOrderFront(nil)
+        window = w
+        Self.trace("窗口已显示")
+
+        sessionQueue.async { [weak self] in self?.startRunning() }
+    }
+
+    /// sessionQueue：配置（只做一次）
+    private func configureIfNeeded() {
+        guard !configured else { return }
+        session.beginConfiguration()
+        session.sessionPreset = .photo
+        if let device = Self.videoDevice(),
+           let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) {
+            session.addInput(input)
+        }
+        if session.canAddOutput(output) { session.addOutput(output) }
+        session.commitConfiguration()
+        configured = true
+        Self.trace("configured: inputs=\(session.inputs.count) outputs=\(session.outputs.count)")
+    }
+
+    /// sessionQueue：启动
+    private func startRunning() {
+        configureIfNeeded()
+        let noInput = session.inputs.isEmpty
+        if !noInput && !session.isRunning { session.startRunning() }
+        Self.trace("startRunning: inputs=\(session.inputs.count) outputs=\(session.outputs.count) running=\(session.isRunning)")
+
+        if noInput {
+            DispatchQueue.main.async { [weak self] in
+                self?.abort("未检测到摄像头。iPhone 靠近 Mac 时可使用「连续互通相机」，或在手机上拍好后用「选择图片」上传。")
+            }
+        }
+    }
+
+    private func capture() {
+        Self.trace("capture()")
+        sessionQueue.async { [weak self] in
+            guard let self else { return }
+            // 拿到照片输出之前按快门，AVFoundation 会直接抛 ObjC 异常（进程崩），必须先挡
+            guard self.session.isRunning, !self.output.connections.isEmpty else {
+                DispatchQueue.main.async { Self.alert("相机还没就绪，稍等一下再按快门。") }
+                return
+            }
+            self.output.capturePhoto(with: AVCapturePhotoSettings(), delegate: self)
+        }
+    }
+
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
+        Self.trace("didFinishProcessingPhoto error=\(error.map { String(describing: $0) } ?? "nil")")
+        guard error == nil, let data = photo.fileDataRepresentation(), let img = NSImage(data: data) else {
+            DispatchQueue.main.async { [weak self] in
+                self?.dismiss()
+                Self.alert("拍照失败：\(error?.localizedDescription ?? "照片数据无效")")
+            }
+            return
+        }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            let cb = self.onShot
+            self.dismiss()
+            cb?(img)
+        }
+    }
+
+    /// 主线程：摘预览层 → 关窗 → 停 session（停走 sessionQueue）
+    private func dismiss() { teardown(closeWindow: true) }
+
+    private func teardown(closeWindow: Bool) {
+        Self.trace("teardown(close=\(closeWindow))")
+        onShot = nil
+        // 先把预览层和 session 解绑：否则 stopRunning 时预览层还在取帧，会在 CMIO 里
+        // 释放一个已经被拆掉的对象（同样是 use-after-free）。
+        previewLayer?.session = nil
+        previewLayer = nil
+        if closeWindow {
+            window?.delegate = nil          // 防止 close() 再回调 windowWillClose，形成递归
+            window?.close()
+        }
+        window = nil
+        sessionQueue.async { [session] in
+            if session.isRunning { session.stopRunning() }
+        }
+    }
+
+    /// 设备候选：内置广角 → 外接（含 Continuity Camera / iPhone）→ 任意默认
+    private static func videoDevice() -> AVCaptureDevice? {
+        if let d = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .unspecified) {
+            return d
+        }
+        var types: [AVCaptureDevice.DeviceType] = [.builtInWideAngleCamera]
+        if #available(macOS 14.0, *) { types.append(.external) }
+        let ds = AVCaptureDevice.DiscoverySession(deviceTypes: types, mediaType: .video, position: .unspecified)
+        return ds.devices.first ?? AVCaptureDevice.default(for: .video)
+    }
+
+    /// 失败收尾：关窗 + 主线程提示
+    private func abort(_ msg: String) {
+        dismiss()
+        Self.alert(msg)
+    }
+
+    private static func alert(_ msg: String) {
         let a = NSAlert()
         a.messageText = "无法使用相机"
         a.informativeText = msg
         a.runModal()
     }
+}
 
-    private func start() {
-        session.beginConfiguration()
-        session.sessionPreset = .photo
-        // 已在运行（重复打开）时直接复用
-        if session.inputs.isEmpty {
-            guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .unspecified)
-                    ?? AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera], mediaType: .video, position: .unspecified).devices.first,
-                  let input = try? AVCaptureDeviceInput(device: device) else {
-                session.commitConfiguration()
-                Self.noCameraAlert("未检测到摄像头。iPhone 靠近 Mac 时可使用「连续互通相机」，或在手机上拍好后用「选择图片」上传。")
-                return
-            }
-            if session.canAddInput(input) { session.addInput(input) }
-            if session.canAddOutput(output) { session.addOutput(output) }
-        }
-        session.commitConfiguration()
-
-        let host = CameraPreviewHost(session: session) { [weak self] in
-            self?.capture()
-        } onCancel: { [weak self] in
-            self?.close()
-        }
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 520),
-                         styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        w.title = "📷 拍题（连续互通相机 / 内置摄像头）"
-        w.contentView = host
-        w.center()
-        w.makeKeyAndOrderFront(nil)
-        window = w
-        if !session.isRunning {
-            DispatchQueue.global(qos: .userInitiated).async { [session] in session.startRunning() }
-        }
-    }
-
-    private func capture() {
-        let settings = AVCapturePhotoSettings()
-        output.capturePhoto(with: settings, delegate: self)
-    }
-
-    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        guard error == nil, let data = photo.fileDataRepresentation(),
-              let img = NSImage(data: data) else {
-            DispatchQueue.main.async { Self.noCameraAlert("拍照失败：\(error?.localizedDescription ?? "未知错误")") }
-            return
-        }
-        DispatchQueue.main.async {
-            let cb = self.onShot
-            self.close()
-            cb?(img)
-        }
-    }
-
-    private func close() {
-        DispatchQueue.global(qos: .userInitiated).async { [session] in
-            if session.isRunning { session.stopRunning() }
-        }
-        window?.close()
-        window = nil
-        onShot = nil
+extension CameraWindow: NSWindowDelegate {
+    /// 用户点红叉关窗：不处理的话 session 会一直跑，相机指示灯常亮
+    func windowWillClose(_ notification: Notification) {
+        teardown(closeWindow: false)
     }
 }
 
 /// 相机预览 + 快门
 final class CameraPreviewHost: NSView {
-    private let preview = AVCaptureVideoPreviewLayer()
+    private let preview: AVCaptureVideoPreviewLayer
     private let onShot: () -> Void
     private let onCancel: () -> Void
 
-    init(session: AVCaptureSession, onShot: @escaping () -> Void, onCancel: @escaping () -> Void) {
+    init(layer: AVCaptureVideoPreviewLayer,
+         onShot: @escaping () -> Void,
+         onCancel: @escaping () -> Void) {
+        self.preview = layer
         self.onShot = onShot
         self.onCancel = onCancel
         super.init(frame: .zero)
         wantsLayer = true
-        preview.session = session
-        preview.videoGravity = .resizeAspectFill
-        layer?.addSublayer(preview)
+        preview.frame = bounds
+        self.layer?.addSublayer(preview)
 
         let shutter = ClosureButton(title: "📷 拍照", onClick: onShot)
         shutter.bezelStyle = .regularSquare

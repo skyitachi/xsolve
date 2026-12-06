@@ -195,6 +195,15 @@ struct XsolveApp: App {
                         if !model.bootstrapped {
                             Task { await model.bootstrap() }
                         }
+                        // 诊断钩子：自动打开拍题相机（崩溃复现用，见 CamProbe 说明）
+                        if ProcessInfo.processInfo.environment["XSOLVE_CAM_AUTOTEST"] == "1" {
+                            Task { @MainActor in
+                                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                                CameraWindow.shared.show { _ in
+                                    print("[cam-autotest] 已拿到照片")
+                                }
+                            }
+                        }
                     }
             }
         }
