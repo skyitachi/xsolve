@@ -41,7 +41,13 @@ enum DockProbe {
             model = m
 
             let dock = ScratchFloatingDock(model: m, onRecognize: {})
-            render(dock, width: 400, height: 60)
+            render(dock, width: 400, height: 60, out: outPath)
+
+            // 第二种选中态：描边是「画在圆内侧」的，若圆点本身很亮（钴蓝/批注红），
+            // 环会不会把填充吃成一个小芯、甚至溢出圆外，只有换色渲染才看得出。
+            print("\n== 选中钴蓝 ==")
+            m.inkHex = "#2563EB"
+            render(dock, width: 400, height: 60, out: outPath.replacingOccurrences(of: ".png", with: "-blue.png"))
 
             print(failures == 0 ? "\n全部通过" : "\n\(failures) 项未通过")
             exit(failures == 0 ? 0 : 1)
@@ -51,7 +57,7 @@ enum DockProbe {
     // MARK: 渲染 + 分析
 
     @MainActor
-    private static func render(_ view: some View, width: Double, height: Double) {
+    private static func render(_ view: some View, width: Double, height: Double, out: String) {
         // ⚠️ 必须 2x 渲染。0.5pt 的 offset 在 1x 下落在半物理像素上，只会得到
         // 抗锯齿灰边 —— 探针读到的是量化噪声，「修没修好」根本分不出来。
         // cacheDisplay 走的是 view 的 contentsScale（1x），所以这里用 ImageRenderer。
@@ -70,8 +76,8 @@ enum DockProbe {
         }
         let rep = NSBitmapImageRep(cgImage: cg)
         if let png = rep.representation(using: .png, properties: [:]) {
-            try? png.write(to: URL(fileURLWithPath: outPath))
-            print("  渲染 → \(outPath)  (\(rep.pixelsWide)×\(rep.pixelsHigh))")
+            try? png.write(to: URL(fileURLWithPath: out))
+            print("  渲染 → \(out)  (\(rep.pixelsWide)×\(rep.pixelsHigh))")
         }
         analyze(rep, logicalWidth: width)
     }
@@ -173,5 +179,131 @@ enum DockProbe {
         if !ok { failures += 1 }
         print(String(format: "  %@ 块间最大错位 %.1f 物理像素 / %.2fpt（阈值 0.6px，基准=中位数 %.1fpx）",
                      ok ? "✓" : "✗", worstPx, worstPx / scale, median))
+
+        analyzeSwatches(rep, scale: scale, y0: y0, y1: y1, capCenter: capCenter, xL: xL, xR: xR)
+    }
+
+    // MARK: - 三色墨点
+
+    /// 三个墨点组单独量：**尺寸必须一致、圆心必须等距、垂直中心必须同高**。
+    ///
+    /// 这一组出问题的典型形态是「选中点被放大」—— 选中点 19px、未选中 15px，
+    /// HStack 等距排布后「边到边」间隙变成 3px / 5px，看上去永远差一点。
+    /// 只量垂直中心是抓不到的（三个圆心其实同高），必须连**外接尺寸 + 间距**一起断言。
+    private static func analyzeSwatches(_ rep: NSBitmapImageRep,
+                                        scale: Double, y0: Int, y1: Int,
+                                        capCenter: Double, xL: Int, xR: Int) {
+        print("  — 三色墨点 —")
+        // 胶囊底色：取胶囊顶部内边距那一行（内容从 y≈45 才开始，上面整行都是纯底色）。
+        // ⚠️ 别取边缘里的某个点：圆角/抗锯齿会让那一点偏暗，阈值一错就整条胶囊都算「有内容」。
+        guard y0 + Int(6 * scale) < y1 else { print("  ✗ 胶囊太矮"); failures += 1; return }
+        let bgRow = y0 + Int(6 * scale)
+        var rs: [Double] = [], gs: [Double] = [], bs: [Double] = []
+        for x in (xL + Int(4 * scale))...(xR - Int(4 * scale)) {
+            guard let c = rep.colorAt(x: x, y: bgRow) else { continue }
+            rs.append(c.redComponent); gs.append(c.greenComponent); bs.append(c.blueComponent)
+        }
+        guard !rs.isEmpty else { print("  ✗ 取不到胶囊底色"); failures += 1; return }
+        let bg = (rs.sorted()[rs.count/2], gs.sorted()[gs.count/2], bs.sorted()[bs.count/2])
+        func diff(_ x: Int, _ y: Int) -> Double {
+            guard let c = rep.colorAt(x: x, y: y) else { return 0 }
+            let d = max(max(abs(c.redComponent - bg.0),
+                            abs(c.greenComponent - bg.1)),
+                        abs(c.blueComponent - bg.2))
+            return d * 255
+        }
+
+        // ⚠️ 只能在「内容行带」里扫：胶囊上下缘是深色→浅背景的抗锯齿过渡，
+        // 每一列都有这类像素，拿它判「有内容」会让整条胶囊连成一块。
+        let inset = Int(Double(y1 - y0) * 0.22)
+        let yA = y0 + inset, yB = y1 - inset
+
+        // 逐列判断「有内容」（与底色差异 > 18/255）
+        var colHas = [Bool](repeating: false, count: rep.pixelsWide)
+        for x in xL...xR {
+            for y in yA...yB where diff(x, y) > 18 { colHas[x] = true; break }
+        }
+        var blocks: [(Int, Int)] = []
+        var start = -1, gap = 0
+        for x in xL...xR {
+            if colHas[x] {
+                if start < 0 { start = x }
+                gap = 0
+            } else if start >= 0 {
+                gap += 1
+                if gap >= Int(3 * scale) { blocks.append((start, x - gap)); start = -1 }
+            }
+        }
+        if start >= 0 { blocks.append((start, xR)) }
+        guard blocks.count >= 6 else {
+            print("  ✗ 内容块太少（\(blocks.count)），无法定位墨点"); failures += 1; return
+        }
+
+        // 按「块内存在强蓝/强红像素」判定，而不是取中线的平均色：
+        // 选中点被放大 + 圆外描白时，中线会被白环占据，平均色偏中性，就认不出来了。
+        func hasHue(_ b: (Int, Int), blue: Bool) -> Bool {
+            for x in b.0...b.1 {
+                for y in yA...yB {
+                    guard let c = rep.colorAt(x: x, y: y) else { continue }
+                    if blue, c.blueComponent - c.redComponent > 0.30, c.blueComponent > 0.35 { return true }
+                    if !blue, c.redComponent - c.blueComponent > 0.30, c.redComponent > 0.35 { return true }
+                }
+            }
+            return false
+        }
+
+        let blueIdx = blocks.firstIndex { hasHue($0, blue: true) }
+        let redIdx  = blocks.firstIndex { hasHue($0, blue: false) }
+        guard let bi = blueIdx, let ri = redIdx, ri == bi + 1 else {
+            print("  ✗ 定位不到蓝/红墨点（blue=\(blueIdx.map(String.init) ?? "-") red=\(redIdx.map(String.init) ?? "-")）")
+            failures += 1; return
+        }
+        // 深色墨点在蓝点左侧（中间只可能是分隔线，宽度远小于圆点）
+        let blueW = blocks[bi].1 - blocks[bi].0 + 1
+        guard bi >= 1 else { print("  ✗ 蓝点左侧没有内容块"); failures += 1; return }
+        var darkIdx = bi - 1
+        if blocks[darkIdx].1 - blocks[darkIdx].0 + 1 < blueW / 2 { darkIdx = bi - 2 }
+        guard darkIdx >= 0 else { print("  ✗ 找不到深色墨点"); failures += 1; return }
+
+        func bbox(_ b: (Int, Int)) -> (w: Int, h: Int, cx: Double, cy: Double) {
+            var top = -1, bot = -1, l = b.1, r = b.0
+            for x in b.0...b.1 {
+                for y in yA...yB where diff(x, y) > 18 {
+                    if top < 0 || y < top { top = y }
+                    if y > bot { bot = y }
+                    if x < l { l = x }
+                    if x > r { r = x }
+                }
+            }
+            return (r - l + 1, bot - top + 1, Double(l + r) / 2, Double(top + bot) / 2)
+        }
+
+        let names = ["墨黑", "钴蓝", "批注红"]
+        let idxs = [darkIdx, bi, ri]
+        var boxes: [(w: Int, h: Int, cx: Double, cy: Double)] = []
+        for (k, i) in idxs.enumerated() {
+            let bb = bbox(blocks[i])
+            boxes.append(bb)
+            let d = bb.cy - capCenter
+            print(String(format: "  %@ %@ x=%d…%d 宽 %.2fpt 高 %.2fpt 中心 x=%.1f y=%.1f（胶囊偏移 %+.2fpt）",
+                         abs(d) <= 1.2 * scale ? "✓" : "✗", names[k],
+                         blocks[i].0, blocks[i].1, Double(bb.w) / scale, Double(bb.h) / scale,
+                         bb.cx, bb.cy, d / scale))
+            if abs(d) > 1.2 * scale { failures += 1 }
+        }
+
+        let maxW = boxes.map(\.w).max()!, minW = boxes.map(\.w).min()!
+        let maxH = boxes.map(\.h).max()!, minH = boxes.map(\.h).min()!
+        let sizeOK = (maxW - minW) <= 1 && (maxH - minH) <= 1
+        if !sizeOK { failures += 1 }
+        print(String(format: "  %@ 三点外接尺寸一致：宽 %d…%d px、高 %d…%d px（容差 1px）",
+                     sizeOK ? "✓" : "✗", minW, maxW, minH, maxH))
+
+        let p1 = boxes[1].cx - boxes[0].cx
+        let p2 = boxes[2].cx - boxes[1].cx
+        let pitchOK = abs(p1 - p2) <= 0.6
+        if !pitchOK { failures += 1 }
+        print(String(format: "  %@ 圆心等距：%.1fpx / %.1fpx（差 %.1fpx，阈值 0.6px）",
+                     pitchOK ? "✓" : "✗", p1, p2, abs(p1 - p2)))
     }
 }

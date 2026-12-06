@@ -121,6 +121,7 @@ struct ScratchFloatingDock: View {
     var onRecognize: (() -> Void)? = nil
 
     var body: some View {
+        let dotSize: CGFloat = compact ? 13 : 15
         HStack(spacing: compact ? 3 : 5) {
             dockButton(
                 title: compact ? nil : "画笔",
@@ -139,6 +140,11 @@ struct ScratchFloatingDock: View {
             dockDivider
 
             // 三色墨水圆点
+            //
+            // ⚠️ 三个点的**外接尺寸必须完全一致**：选中态以前是 scaleEffect(1.12) + 把描边
+            // 画在圆外，选中点就成了 19px、另外两个 15px。HStack 按等间距排布，于是
+            // 「边到边」的间隙变成 3px / 5px（实测），肉眼就是这一组永远不齐。
+            // 选中只看描边粗细与亮度，几何一律不动。
             HStack(spacing: compact ? 4 : 5) {
                 ForEach(ScratchModel.inkPresets, id: \.hex) { preset in
                     let isSelected = model.tool == "pen" && model.inkHex.uppercased() == preset.hex
@@ -148,13 +154,14 @@ struct ScratchFloatingDock: View {
                     } label: {
                         Circle()
                             .fill(preset.color)
-                            .frame(width: compact ? 13 : 15, height: compact ? 13 : 15)
+                            .frame(width: dotSize, height: dotSize)
+                            // strokeBorder 把描边画在圆内侧：选中点外接仍是 dotSize，
+                            // 不会挤压邻居；深色墨点也靠这圈描边在深色 Dock 上显出轮廓。
                             .overlay(
                                 Circle()
-                                    .stroke(isSelected ? Color.white : Color.white.opacity(0.32),
-                                            lineWidth: isSelected ? 2 : 1)
+                                    .strokeBorder(isSelected ? Color.white : Color.white.opacity(0.4),
+                                                  lineWidth: isSelected ? 1.5 : 1)
                             )
-                            .scaleEffect(isSelected ? 1.12 : 1.0)
                     }
                     .buttonStyle(.plain)
                     .help(preset.label)
