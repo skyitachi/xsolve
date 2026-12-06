@@ -1,0 +1,18 @@
+macos/Sources/XsolveMac/Core/APIClient.swift
+  h_5a1c62fd74efa2 68-70,165-197
+macos/Sources/XsolveMac/Features/LoginView.swift
+  h_5a1c62fd74efa2 2,127-136
+macos/scripts/make-app.sh
+  h_5a1c62fd74efa2 53-58,68-73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "99cb612c2fe760d1b05d3d12a018d85cebd25da7",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
