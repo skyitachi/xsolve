@@ -179,9 +179,9 @@ struct ScratchFloatingDock: View {
                 Button(action: onRecognize) {
                     HStack(spacing: 4) {
                         Image(systemName: "text.viewfinder")
-                            .font(.system(size: 11.5, weight: .semibold))
+                            .font(.system(size: 12, weight: .semibold))
                         Text(compact ? "识别" : "识别草稿")
-                            .font(.system(size: 11.5, weight: .semibold))
+                            .font(.system(size: 12, weight: .semibold))
                             .lineLimit(1)
                     }
                     .foregroundStyle(.white)
@@ -238,7 +238,9 @@ struct ScratchFloatingDock: View {
                     .font(.system(size: 12, weight: .medium))
                 if let title {
                     Text(title)
-                        .font(.system(size: 11.5, weight: active ? .semibold : .medium))
+                        // 与图标同字号：11.5 时行高比 12pt 图标矮 1px，
+                        // 居中后文字整体比图标高半像素，「怎么调都不齐」。
+                        .font(.system(size: 12, weight: active ? .semibold : .medium))
                         .lineLimit(1)
                 }
             }
