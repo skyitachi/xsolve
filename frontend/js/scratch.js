@@ -16,6 +16,10 @@ var drawing = false,
   tool = "pen",
   inkColor = "#111827";
 
+// 「清空」不是不可逆操作：清空时把整份笔画留一张快照，撤销走空之后能整张恢复。
+// 误点清空 = 一道题的演算全没了，对孩子来说是不可接受的损失，所以宁可多留一份。
+var clearedSnapshot = null;
+
 // ---- 线宽 ----
 // 数位笔（XP-Pen / Wacom / Apple Pencil）走 Pointer Events 的 pressure：
 // 轻写细、重写粗。手指与鼠标没有压力值，用固定线宽。
@@ -136,18 +140,37 @@ function resizeCanvas() {
   redrawScratch();
 }
 
-function clearCanvas() {
+// 清空草稿纸。
+// remember=false 用于「换题」这类场景：换题后按撤销不应该把上一题的草稿拉回来。
+function clearCanvas(opts) {
+  const remember = !opts || opts.remember !== false;
+  const had = state.scratchStrokes.length;
+  if (had > 0 && remember) clearedSnapshot = state.scratchStrokes.slice();
   ctx.clearRect(0, 0, elCanvas.width, elCanvas.height);
   state.scratchStrokes = [];
+  if (had > 0 && remember) {
+    addSystemMsg("🧹 草稿已清空。点错了就按「撤销」恢复。");
+    // 立刻告诉服务端草稿没了，否则 AI 调 recognize_scratch 还会看到旧内容
+    syncScratchToServer();
+  }
 }
 
 function undoScratch() {
-  if (!state.scratchStrokes.length) {
-    addSystemMsg("↩️ 没有可以撤销的笔画了。");
+  if (state.scratchStrokes.length) {
+    state.scratchStrokes.pop();
+    redrawScratch();
     return;
   }
-  state.scratchStrokes.pop();
-  redrawScratch();
+  // 笔画都撤完了，再撤一步就是「撤销清空」
+  if (clearedSnapshot && clearedSnapshot.length) {
+    state.scratchStrokes = clearedSnapshot;
+    clearedSnapshot = null;
+    redrawScratch();
+    addSystemMsg("↩️ 已恢复清空前的草稿。");
+    syncScratchToServer();
+    return;
+  }
+  addSystemMsg("↩️ 没有可以撤销的笔画了。");
 }
 
 // ============ 输入：Pointer Events ============

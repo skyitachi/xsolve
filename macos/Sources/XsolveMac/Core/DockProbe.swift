@@ -33,6 +33,8 @@ enum DockProbe {
     static func runAndExit() -> Never {
         MainActor.assumeIsolated {
             print("== Dock 对齐探针 ==")
+            checkClearIsUndoable()
+
             let m = ScratchModel()
             m.tool = "pen"
             // 造一笔墨迹：撤销/垃圾桶在空草稿时是 disabled（50% 透明度），
@@ -40,24 +42,79 @@ enum DockProbe {
             m.strokes = [ScratchStroke(t: "pen", p: [StrokePoint(x: 10, y: 10), StrokePoint(x: 30, y: 20)])]
             model = m
 
+            // 撤销/清空改成「图标 + 文字」后整条 Dock 约 440pt，渲染宽度必须留够，
+            // 否则最右边的「识别草稿」会被画布边缘裁掉，量到的是一堆假缺陷。
             let dock = ScratchFloatingDock(model: m, onRecognize: {})
-            render(dock, width: 400, height: 60, out: outPath)
+            render(dock, width: 560, height: 60, out: outPath,
+                   label: "完整", minDockWidth: 420, maxDockWidth: 9999)
 
             // 第二种选中态：描边是「画在圆内侧」的，若圆点本身很亮（钴蓝/批注红），
             // 环会不会把填充吃成一个小芯、甚至溢出圆外，只有换色渲染才看得出。
             print("\n== 选中钴蓝 ==")
             m.inkHex = "#2563EB"
-            render(dock, width: 400, height: 60, out: outPath.replacingOccurrences(of: ".png", with: "-blue.png"))
+            render(dock, width: 560, height: 60,
+                   out: outPath.replacingOccurrences(of: ".png", with: "-blue.png"),
+                   label: "选中钴蓝", minDockWidth: 420, maxDockWidth: 9999)
+
+            // 紧凑态（草稿面板 < 480pt）：只留图标，必须真的放得进窄窗口
+            print("\n== 紧凑态（窄面板）==")
+            m.inkHex = "#111827"
+            let compactDock = ScratchFloatingDock(model: m, compact: true, onRecognize: {})
+            render(compactDock, width: 420, height: 60,
+                   out: outPath.replacingOccurrences(of: ".png", with: "-compact.png"),
+                   label: "紧凑", minDockWidth: 300, maxDockWidth: 400)
 
             print(failures == 0 ? "\n全部通过" : "\n\(failures) 项未通过")
             exit(failures == 0 ? 0 : 1)
         }
     }
 
+    /// 「清空」必须可撤销：误点一次就把整张演算抹掉，代价太大。
+    /// 这段不需要渲染，纯模型断言（Web 端在 check-mobile.mjs 里有对应一条）。
+    @MainActor
+    private static func checkClearIsUndoable() {
+        print("\n== 清空可撤销 ==")
+        let m = ScratchModel()
+        m.strokes = [
+            ScratchStroke(t: "pen", p: [StrokePoint(x: 5, y: 5), StrokePoint(x: 40, y: 12)]),
+            ScratchStroke(t: "pen", p: [StrokePoint(x: 8, y: 60), StrokePoint(x: 90, y: 70)]),
+        ]
+        check(m.canUndo, "有笔画时撤销可用")
+        m.clear()
+        check(m.strokes.isEmpty, "清空后画布为空")
+        check(m.canUndo, "清空后撤销仍然可用（否则误点就无法挽回）")
+        m.undo()
+        check(m.strokes.count == 2, "撤销整张恢复了清空前的 \(m.strokes.count) 笔（期望 2）")
+        check(!m.canUndo || !m.strokes.isEmpty, "恢复后状态一致")
+
+        // 撤完最后一笔之后，还能再撤一步回到清空前 —— 时间倒流的语义要连贯
+        let m2 = ScratchModel()
+        m2.strokes = [ScratchStroke(t: "pen", p: [StrokePoint(x: 0, y: 0), StrokePoint(x: 9, y: 9)])]
+        m2.clear()
+        m2.strokes = [ScratchStroke(t: "pen", p: [StrokePoint(x: 20, y: 20), StrokePoint(x: 30, y: 30)])]
+        m2.undo()                                   // 撤掉清空后新画的那一笔
+        check(m2.strokes.isEmpty, "清空后新画的笔被撤掉")
+        m2.undo()                                   // 再撤一步 → 回到清空前
+        check(m2.strokes.count == 1, "再撤一步恢复清空前的草稿（得到 \(m2.strokes.count) 笔，期望 1）")
+
+        // 换题场景：remember=false 不允许把上一题的草稿撤销回来
+        let m3 = ScratchModel()
+        m3.strokes = [ScratchStroke(t: "pen", p: [StrokePoint(x: 0, y: 0), StrokePoint(x: 5, y: 5)])]
+        m3.clear(remember: false)
+        m3.undo()
+        check(m3.strokes.isEmpty, "换题清空后撤销不会拉回上一题草稿")
+    }
+
+    private static func check(_ ok: Bool, _ msg: String) {
+        if !ok { failures += 1 }
+        print("  \(ok ? "✓" : "✗") \(msg)")
+    }
+
     // MARK: 渲染 + 分析
 
     @MainActor
-    private static func render(_ view: some View, width: Double, height: Double, out: String) {
+    private static func render(_ view: some View, width: Double, height: Double, out: String,
+                               label: String, minDockWidth: Double, maxDockWidth: Double) {
         // ⚠️ 必须 2x 渲染。0.5pt 的 offset 在 1x 下落在半物理像素上，只会得到
         // 抗锯齿灰边 —— 探针读到的是量化噪声，「修没修好」根本分不出来。
         // cacheDisplay 走的是 view 的 contentsScale（1x），所以这里用 ImageRenderer。
@@ -79,7 +136,8 @@ enum DockProbe {
             try? png.write(to: URL(fileURLWithPath: out))
             print("  渲染 → \(out)  (\(rep.pixelsWide)×\(rep.pixelsHigh))")
         }
-        analyze(rep, logicalWidth: width)
+        analyze(rep, logicalWidth: width, label: label,
+                minDockWidth: minDockWidth, maxDockWidth: maxDockWidth)
     }
 
     /// 采样亮度（0…255）
@@ -88,7 +146,8 @@ enum DockProbe {
         return (c.redComponent + c.greenComponent + c.blueComponent) / 3 * 255
     }
 
-    private static func analyze(_ rep: NSBitmapImageRep, logicalWidth: Double) {
+    private static func analyze(_ rep: NSBitmapImageRep, logicalWidth: Double,
+                                label: String, minDockWidth: Double, maxDockWidth: Double) {
         let w = rep.pixelsWide, h = rep.pixelsHigh
         let scale = Double(w) / logicalWidth       // 每 pt 的物理像素数
 
@@ -117,6 +176,22 @@ enum DockProbe {
 
         let capCenter = Double(y0 + y1) / 2
         print(String(format: "  胶囊 y=%d…%d（高 %.1fpt）中心 %.1f", y0, y1, Double(y1-y0+1)/scale, capCenter))
+
+        // 胶囊宽度 = 「撤销/清空是不是真的带上了文字」的代理指标：
+        // 纯图标版约 384pt，加了两个双字按钮后约 440pt。有人把 title 摘掉，这里立刻掉下限。
+        let capWpt = Double(xR - xL + 1) / scale
+        let wOK = capWpt >= minDockWidth && capWpt <= maxDockWidth
+        if !wOK { failures += 1 }
+        print(String(format: "  %@ %@胶囊宽 %.1fpt（要求 %.0f…%.0f）",
+                     wOK ? "✓" : "✗", label, capWpt, minDockWidth, maxDockWidth))
+
+        // 左右留白：贴边说明内容被画布裁掉了，后面所有测量都不可信
+        let marginL = Double(xL) / scale
+        let marginR = Double(w - 1 - xR) / scale
+        let notClipped = marginL >= 3 && marginR >= 3
+        if !notClipped { failures += 1 }
+        print(String(format: "  %@ 未被画布裁切（左 %.1fpt / 右 %.1fpt 留白）",
+                     notClipped ? "✓" : "✗", marginL, marginR))
 
         // ③ 胶囊内按列分组找内容块（亮度 > 150 = 白字/白图标/圆点）
         var colHas = [Bool](repeating: false, count: w)

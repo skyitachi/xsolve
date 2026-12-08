@@ -225,10 +225,6 @@
             <svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-camera"/></svg>拍题
             <input id="upload-problem-camera" type="file" accept="image/*" capture="environment" hidden />
           </label>
-          <label class="tool mobile-only-tool" title="上传题目图片或文档（PDF/Word/PPT）">
-            <svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-image"/></svg>上传题目
-            <input id="upload-problem-album" type="file" accept="image/*,application/pdf,.doc,.docx,.ppt,.pptx" hidden />
-          </label>
 
           <button data-tool="pen" class="tool active" type="button" title="画笔">
             <svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-pen"/></svg><span>画笔</span>
@@ -238,20 +234,21 @@
           </button>
 
           <span class="dock-sep" aria-hidden="true"></span>
+
+          <!-- 撤销 / 清空紧跟橡皮：手机上横滑工具栏时，这两个「改坏了好救」的操作必须在首屏可见 -->
+          <button data-tool="undo" class="tool" type="button" title="撤销上一笔（清空后也可撤销回来）" aria-label="撤销">
+            <svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-undo"/></svg><span>撤销</span>
+          </button>
+          <button data-tool="clear" class="tool" type="button" title="清空草稿纸（误点可按「撤销」恢复）" aria-label="清空">
+            <svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-trash"/></svg><span>清空</span>
+          </button>
+
+          <span class="dock-sep" aria-hidden="true"></span>
           <span class="ink-dots" role="group" aria-label="画笔颜色">
             <button type="button" class="ink-dot active" data-ink="#111827" style="background:#111827;" title="墨黑" aria-label="墨黑"></button>
             <button type="button" class="ink-dot" data-ink="#2563eb" style="background:#2563eb;" title="钴蓝" aria-label="钴蓝"></button>
             <button type="button" class="ink-dot" data-ink="#dc2626" style="background:#dc2626;" title="朱红" aria-label="朱红"></button>
           </span>
-          <span class="dock-sep" aria-hidden="true"></span>
-
-          <button data-tool="undo" class="tool tool-icon-desktop" type="button" title="撤销上一笔" aria-label="撤销">
-            <svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-undo"/></svg><span class="mobile-tool-label">撤销</span>
-          </button>
-          <button data-tool="clear" class="tool tool-icon-desktop" type="button" title="清空草稿" aria-label="清空">
-            <svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-trash"/></svg><span class="mobile-tool-label">清空</span>
-          </button>
-
           <span class="dock-sep" aria-hidden="true"></span>
 
           <button class="tool tool-recognize" id="recognize-scratch" type="button" title="识别草稿板上的手写内容，让 AI 看到你的演算过程">
@@ -265,6 +262,10 @@
           <label class="tool mobile-only-tool" title="从相册选一张纸面解答的图片">
             <svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-image"/></svg>相册选解答
             <input id="upload-answer-album" type="file" accept="image/*" hidden />
+          </label>
+          <label class="tool mobile-only-tool" title="上传题目图片或文档（PDF/Word/PPT）">
+            <svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-image"/></svg>上传题目
+            <input id="upload-problem-album" type="file" accept="image/*,application/pdf,.doc,.docx,.ppt,.pptx" hidden />
           </label>
           <button class="tool mobile-only-tool" id="manual-input-btn" type="button" title="手动输入题目文本，让 AI 处理">
             <svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-edit"/></svg>输入题目

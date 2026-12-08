@@ -1044,6 +1044,11 @@ final class ScratchModel: ObservableObject {
     @Published var tool: String = "pen"    // pen | eraser
     @Published var inkHex: String = "#111827"  // #111827 墨黑 | #2563EB 钴蓝 | #DC2626 朱红
 
+    /// 「清空」前的整张草稿快照：撤销走空之后能整张恢复（与 Web 端 scratch.js 的
+    /// clearedSnapshot 同一套语义）。不 @Published —— 它只影响撤销按钮的可用状态，
+    /// 由 strokes 的变更顺带刷新。
+    private var clearedSnapshot: [ScratchStroke]?
+
     nonisolated static let inkPresets: [(hex: String, label: String, color: Color)] = [
         ("#111827", "墨黑", Color(hex: 0x111827)),
         ("#2563EB", "钴蓝", Color(hex: 0x2563EB)),
@@ -1150,12 +1155,31 @@ final class ScratchModel: ObservableObject {
     }
 
     func undo() {
-        guard !strokes.isEmpty else { return }
-        strokes.removeLast()
+        // 笔画还没撤完：先撤最后一笔
+        if !strokes.isEmpty {
+            strokes.removeLast()
+            return
+        }
+        // 笔画撤光了，再撤一步就是「撤销清空」—— 误点清空不该真的丢掉整张演算
+        if let snap = clearedSnapshot, !snap.isEmpty {
+            strokes = snap
+            clearedSnapshot = nil
+            return
+        }
     }
 
-    func clear() {
+    /// 清空草稿纸。
+    ///
+    /// `remember: false` 用于「换题」这类场景：换题后按撤销不该把上一题的草稿拉回来。
+    /// 默认保留一份快照，让「清空」变成可撤销的一步，而不是不可逆的数据丢失。
+    func clear(remember: Bool = true) {
+        if remember && !strokes.isEmpty { clearedSnapshot = strokes }
         strokes = []
+    }
+
+    /// 撤销是否可用：有笔画，或者还有一次「撤销清空」可走
+    var canUndo: Bool {
+        !strokes.isEmpty || !(clearedSnapshot?.isEmpty ?? true)
     }
 
     /// 墨迹包围盒（跳过橡皮：它只覆盖不加墨），用于导出时裁掉大片空白

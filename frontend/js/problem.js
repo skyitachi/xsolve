@@ -16,7 +16,8 @@ function renderProblem() {
   if (p.figureImage) renderImageFigure(p.figureImage, elProblemFigure);
   else if (p.figure) renderFigure(p.figure, elProblemFigure);
   elFinalAnswer.value = "";
-  clearCanvas();
+  // 换题：不保留撤销快照，否则按「撤销」会把上一题的草稿拉回来
+  clearCanvas({ remember: false });
 }
 
 // ========== 图片插图（保留题目原图）==========

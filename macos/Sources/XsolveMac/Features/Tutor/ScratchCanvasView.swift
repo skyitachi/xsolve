@@ -49,7 +49,9 @@ struct ScratchCanvasView: View {
                 if showDock {
                     ScratchFloatingDock(
                         model: model,
-                        compact: geo.size.width < 400,
+                        // 撤销/清空带上文字后 Dock 更宽（约 440pt），所以紧凑阈值
+                        // 从 400 提到 480：否则 400…440 这段会「不是紧凑态但放不下」。
+                        compact: geo.size.width < 480,
                         onRecognize: onRecognize
                     )
                     .padding(.bottom, 12)
@@ -171,12 +173,19 @@ struct ScratchFloatingDock: View {
 
             dockDivider
 
-            dockButton(title: nil, icon: "arrow.uturn.backward", active: false, help: "撤销（⌥⌘Z）") {
+            // 撤销 / 清空：都给「图标 + 文字」，不要只放一个垃圾桶。
+            // 裸图标辨认不出是「清空」，用户会以为草稿区没有这个功能。
+            // 紧凑态也**保留文字**：画笔/橡皮有图标就够（语义明确），而「清空」是
+            // 会毁掉整张草稿的操作，必须让人一眼看清点的是它。加两个双字按钮
+            // 只多约 60pt，480pt 的窄面板依然放得下。
+            dockButton(title: "撤销", icon: "arrow.uturn.backward",
+                       active: false, help: "撤销上一笔（清空后也可撤销回来 · ⌥⌘Z）") {
                 model.undo()
             }
-            .disabled(model.strokes.isEmpty)
+            .disabled(!model.canUndo)
 
-            dockButton(title: nil, icon: "trash", active: false, help: "清空草稿（⇧⌘K）") {
+            dockButton(title: "清空", icon: "trash",
+                       active: false, help: "清空草稿纸（误点可按「撤销」恢复 · ⇧⌘K）") {
                 model.clear()
             }
             .disabled(model.strokes.isEmpty)

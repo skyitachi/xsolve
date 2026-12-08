@@ -636,9 +636,15 @@ html.work-hidden .work-restore-btn { display: inline-flex; }
   box-shadow: var(--shadow-dock);
   color: var(--dock-text);
   max-width: calc(100% - 20px);
+  /* 左栏可以被拖到 120px 那么窄，此时宁可整条横滑，也不要挤压文字/裁掉按钮。
+     正常情况下内容远小于 max-width，不会出现滚动条。 */
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
 }
+.work-tools::-webkit-scrollbar { display: none; }
 .work-tools .tool.mobile-only-tool { display: none; }
-.work-tools .mobile-tool-label { display: none; }
 .work-tools .tool {
   display: inline-flex;
   align-items: center;
@@ -654,11 +660,8 @@ html.work-hidden .work-restore-btn { display: inline-flex; }
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+  flex: 0 0 auto;              /* 宁可横滑也不压扁文字 */
   transition: background .15s var(--ease), color .15s var(--ease), transform .12s var(--ease);
-}
-.work-tools .tool.tool-icon-desktop {
-  width: 30px;
-  padding: 0;
 }
 .work-tools .tool:hover {
   background: rgba(255, 255, 255, 0.12);
@@ -1539,7 +1542,6 @@ button, .tool, .mobile-tab, .chat-action-btn, .mode-btn, label.tool { -webkit-us
   }
   .work-tools::-webkit-scrollbar { display: none; }
   .work-tools .tool.mobile-only-tool { display: inline-flex; }
-  .work-tools .mobile-tool-label { display: inline; }
   .work-tools .dock-sep { background: var(--line-strong); height: 18px; }
   .work-tools .tool {
     height: 32px;
@@ -1551,7 +1553,6 @@ button, .tool, .mobile-tab, .chat-action-btn, .mode-btn, label.tool { -webkit-us
     font-size: 12px;
     flex: 0 0 auto;
   }
-  .work-tools .tool.tool-icon-desktop { width: auto; padding: 0 10px; }
   .work-tools .tool.active {
     background: var(--accent-soft);
     color: var(--accent);

@@ -26,6 +26,11 @@ const ARG = (name, dflt) => {
 };
 const VW = ARG('w', 1440);
 const VH = ARG('h', 900);
+// --col1：把左栏（草稿面板）强行设成固定宽度，用于验证极窄左栏下工具栏不被裁切
+const COL1 = (() => {
+  const i = process.argv.indexOf('--col1');
+  return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : '';
+})();
 const SHOT_DARK = (() => {
   const i = process.argv.indexOf('--shot-dark');
   return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : '';
@@ -116,6 +121,42 @@ const PROBE = `(async () => {
   out.iconUses = document.querySelectorAll('svg use').length;
   out.liveIcons = [...document.querySelectorAll('.topbar .ic')].filter(s => s.getBoundingClientRect().width > 6).length;
   out.cssSheets = [...document.styleSheets].length;
+
+  // 草稿工具栏：撤销/清空必须是「图标 + 文字」的可见按钮，不能退化成裸图标 ——
+  // 用户反馈过「找不到清空」，垃圾桶图标孤零零一个是认不出来的。
+  {
+    const dock = document.querySelector('.work-tools');
+    const stage = document.querySelector('.scratch-stage');
+    const clr = dock && dock.querySelector('[data-tool="clear"]');
+    const und = dock && dock.querySelector('[data-tool="undo"]');
+    const box = (el) => el ? el.getBoundingClientRect() : null;
+    const r = box(dock), s = box(stage);
+    // 按钮里的文字节点（icon 之外的可见文本）
+    const labelOf = (el) => el ? (el.textContent || '').trim() : '';
+    const textVisible = (el) => {
+      if (!el) return false;
+      const span = el.querySelector('span');
+      if (!span) return false;
+      const bb = span.getBoundingClientRect();
+      return bb.width > 8 && bb.height > 6 && getComputedStyle(span).display !== 'none';
+    };
+    out.dockTools = {
+      hasDock: !!dock,
+      clearLabel: labelOf(clr),
+      clearTextVisible: textVisible(clr),
+      clearWidth: clr ? +clr.getBoundingClientRect().width.toFixed(1) : 0,
+      undoLabel: labelOf(und),
+      undoTextVisible: textVisible(und),
+      undoWidth: und ? +und.getBoundingClientRect().width.toFixed(1) : 0,
+      // 外框必须落在草稿面板里；内容超出时靠横滑，但框本身不能溢出去
+      inStage: !!(r && s && r.left >= s.left - 1 && r.right <= s.right + 1 &&
+                  r.top >= s.top - 1 && r.bottom <= s.bottom + 1),
+      dockW: r ? +r.width.toFixed(1) : 0,
+      stageW: s ? +s.width.toFixed(1) : 0,
+      overflowX: dock ? dock.scrollWidth - dock.clientWidth : -1,
+      scrollable: dock ? getComputedStyle(dock).overflowX : '',
+    };
+  }
 
   const top = document.querySelector('.topbar');
   out.topbarGradient = top ? cs(top).backgroundImage.includes('linear-gradient') : false;
@@ -245,6 +286,20 @@ try {
   while (Date.now() - t0 < 20000) { if (events.includes('Page.loadEventFired')) break; await sleep(200); }
   await sleep(1500);
 
+  // --col1：模拟用户把分隔条拖到很窄的位置
+  if (COL1) {
+    await send('Runtime.evaluate', {
+      expression: `(() => {
+        const l = document.querySelector('.layout');
+        if (!l) return 'no layout';
+        l.style.setProperty('--col1', ${JSON.stringify(COL1)});
+        window.dispatchEvent(new Event('resize'));
+        return l.style.getPropertyValue('--col1');
+      })()`,
+    });
+    await sleep(400);
+  }
+
   // --demo：塞一段「系统提示 + 学生提问 + AI 回答（含表格/公式/列表）」，用于目视气泡与长文排版
   if (DEMO) {
     await send('Runtime.evaluate', {
@@ -322,6 +377,16 @@ try {
     check('桌面端面板带发丝描边阴影', !!o.panelShadow && o.panelShadow !== 'none', o.panelShadow);
   }
   check('悬浮草稿工具 Dock 已就位', o.dockExists === true, String(o.dockExists));
+  const dt = o.dockTools || {};
+  check('「清空」是带文字的按钮（不是裸图标）',
+    dt.clearLabel === '清空' && dt.clearTextVisible === true && dt.clearWidth >= 50,
+    `label=${dt.clearLabel} 可见=${dt.clearTextVisible} 宽=${dt.clearWidth}px`);
+  check('「撤销」是带文字的按钮（不是裸图标）',
+    dt.undoLabel === '撤销' && dt.undoTextVisible === true && dt.undoWidth >= 50,
+    `label=${dt.undoLabel} 可见=${dt.undoTextVisible} 宽=${dt.undoWidth}px`);
+  check('草稿工具栏外框不越出草稿面板（内容超宽靠横滑）',
+    dt.inStage === true,
+    `dock=${dt.dockW}px / stage=${dt.stageW}px 内容溢出=${dt.overflowX}px overflowX=${dt.scrollable}`);
   check('面板标题不再是渐变底', o.titleGradient === false, String(o.titleGradient));
   check('工具按钮有过渡动效', !!o.toolTransition && o.toolTransition !== '0s', `duration=${o.toolTransition}`);
   check('用户气泡为主色淡底 + 尾角 5px', o.userBubble.tail === '5px' && o.userBubble.softBg,

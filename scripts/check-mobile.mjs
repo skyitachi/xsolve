@@ -222,6 +222,26 @@ const PROBE = `(async () => {
       out.undoWorks = false; // 旧版本没有撤销
     }
 
+    // ---- 4b) 清空必须可撤销：误点「清空」是一道题的演算全没，不能真的丢 ----
+    if (typeof clearCanvas === 'function') {
+      const before = state.scratchStrokes.length;
+      if (before > 0) {
+        clearCanvas();
+        await sleep(60);
+        out.clearEmpties = state.scratchStrokes.length === 0;
+        const inkAfterClear = inkOn(sc);
+        undoScratch();               // 笔画已空 → 这一下应当整张恢复
+        await sleep(90);
+        out.clearUndoRestores = state.scratchStrokes.length === before;
+        out.clearUndoInk = inkOn(sc);
+        out.clearUndoInkOk = out.clearUndoInk > inkAfterClear + 100;
+      } else {
+        out.clearEmpties = null;
+      }
+    } else {
+      out.clearEmpties = null;
+    }
+
     // ---- 5) 在 AI Tab（「做题」面板 display:none）导出草稿，不能是空图 ----
     document.querySelector('.mobile-tab[data-tab="ai"]')?.click();
     await sleep(300);
@@ -396,6 +416,9 @@ try {
 
   check('手写内容在切 Tab 后保留', o.inkSurvivesTabSwitch, `切前墨迹=${o.inkBefore} 切后=${o.inkAfterTabSwitch} 尺寸 ${o.canvasSizeBefore}→${o.canvasSizeAfter}`);
   check('撤销生效', o.undoWorks, `笔画数变化后墨迹=${o.inkAfterTabSwitch}`);
+  check('「清空」立即清空草稿', o.clearEmpties === true, `笔画残留=${o.clearEmpties === null ? '未测' : !o.clearEmpties}`);
+  check('清空后「撤销」能整张恢复（误点不丢）', o.clearUndoRestores === true && o.clearUndoInkOk === true,
+    `恢复=${o.clearUndoRestores} 墨迹=${o.clearUndoInk}`);
   check('在 AI Tab 导出草稿不空', o.exportHasInk, `面板隐藏=${o.exportWhilePanelHidden} 尺寸=${o.exportSize} 暗像素=${o.exportDarkPixels}`);
   check('裁剪模块可用且能返回图片', o.cropModule && o.cropOverlayShown && o.cropAllReturnsImage, JSON.stringify({ shown: o.cropOverlayShown, ret: o.cropAllReturnsImage, parts: o.cropParts, removed: o.cropOverlayRemoved }));
   check('裁剪框外已压暗（能看清框住哪块）', o.cropMaskWorks, JSON.stringify(o.cropMask));
