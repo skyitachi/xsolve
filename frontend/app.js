@@ -321,6 +321,24 @@ function initApp() {
 
   if (FOCUS_BTN) FOCUS_BTN.addEventListener("click", function () { setWorkFocus(!isWorkFocus()); });
 
+  // 全屏时草稿层盖住题目层，滚轮会被画布吃掉 → 手动转发给题目滚动区。
+  // 不转发的话长题目在全屏里根本滚不动（只能退出全屏去看后半段）。
+  var scratchStageEl = document.querySelector(".scratch-stage");
+  if (scratchStageEl) {
+    scratchStageEl.addEventListener("wheel", function (e) {
+      if (!isWorkFocus()) return;
+      var sc = document.querySelector(".panel-problem .problem-body-scroll");
+      if (!sc) return;
+      // 题目已滚到两端就让浏览器处理，避免"吞掉滚轮"变成僵手感
+      var atTop = sc.scrollTop <= 0 && e.deltaY < 0;
+      var atBottom = sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 1 && e.deltaY > 0;
+      if (atTop || atBottom) return;
+      sc.scrollTop += e.deltaY;
+      e.preventDefault();
+    }, { passive: false });
+  }
+
+
   // Esc 退出（输入框里按 Esc 不拦）
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Escape" || !isWorkFocus()) return;

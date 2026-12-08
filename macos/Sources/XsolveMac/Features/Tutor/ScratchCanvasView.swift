@@ -8,6 +8,8 @@ struct ScratchCanvasView: View {
     /// 识别草稿回调（传入则在悬浮 Dock 右侧显示钴蓝「识别草稿」按钮）
     var onRecognize: (() -> Void)? = nil
     var showDock: Bool = true
+    /// 专注模式：纸面与网格半透明，透出下面的题目背景层（墨迹层不受影响，仍不透明）
+    var translucentPaper: Bool = false
     /// 悬浮 Dock 的位置（画布坐标）：输入层要让开它，否则 Dock 按钮点不动
     @State private var dockRect: CGRect = .zero
 
@@ -15,9 +17,12 @@ struct ScratchCanvasView: View {
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
                 // 工程网格草稿纸底层
-                Color.paperBG
+                // 专注模式下纸面 0.58、网格 0.55：题目文字透过纸背隐约可见。
+                // 只有这两层变透明，下面的墨迹层与输入层（笔压/橡皮/掌托）完全不动。
+                Color.paperBG.opacity(translucentPaper ? 0.58 : 1)
                 EngineeringGridView()
                     .allowsHitTesting(false)
+                    .opacity(translucentPaper ? 0.55 : 1)
 
                 // 墨迹层（compositingGroup 确保 destinationOut 只擦墨迹不擦底层网格）
                 Canvas { ctx, _ in
@@ -30,8 +35,10 @@ struct ScratchCanvasView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             // 左上角轻提示（有墨迹后自动淡出，不遮挡演算）
+            // 专注模式下让位：纸面半透明，提示语会和透过来的题目文字挤在一起读不清
+            //（与 Web 端 html.work-focus .scratch-watermark { display:none } 对齐）
             .overlay(alignment: .topLeading) {
-                if model.strokes.isEmpty {
+                if model.strokes.isEmpty && !translucentPaper {
                     HStack(spacing: 5) {
                         Image(systemName: model.tool == "eraser" ? "eraser" : "pencil.tip")
                             .font(.system(size: 11))

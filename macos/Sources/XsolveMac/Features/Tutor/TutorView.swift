@@ -10,8 +10,9 @@ struct TutorView: View {
     @AppStorage("xsolve_work_panel_hidden") private var workPanelHidden = false
     // 两栏宽度：自己存（HSplitView 记不住，拖动还会被 idealWidth 覆盖 → 「拖不动」）
     @AppStorage("xsolve_left_panel_width") private var leftWidthStored: Double = 560
-    /// 专注模式：草稿区独占整块屏幕（无屏数位板的驱动工作区只能映射到固定矩形，
-    /// 窗口一挪笔尖就错位；铺满整屏后「笔尖 = 屏幕坐标」永久对齐）
+    /// 专注模式：题目铺满整屏当背景层，草稿纸半透明浮在上面（写算式时能看见原题）。
+    /// 草稿层仍铺满整屏 —— 无屏数位板的驱动工作区只能映射到固定矩形，
+    /// 窗口一挪笔尖就错位；铺满整屏后「笔尖 = 屏幕坐标」永久对齐。
     @State private var workFocus = false
 
     private var minLeft: CGFloat { workPanelHidden ? 300 : 360 }
@@ -27,17 +28,20 @@ struct TutorView: View {
     var body: some View {
         Group {
             if workFocus {
-                // 专注模式：草稿作答区独占整块屏幕（Esc / 标题栏按钮退出）
-                //
-                // ⚠️ 这里必须用 if/else，不能和下面两栏一起塞进 ZStack：
-                // state.scratch 是同一个 ScratchModel 实例，ScratchCanvasView 会在
-                // .onAppear/.onChange 里写 model.canvasSize = geo.size，
-                // 两个画布同时存在会互相覆盖 canvasSize → 笔迹坐标错位。
-                WorkPanel(state: state,
-                          onHide: { workFocus = false },
-                          onExitFocus: { exitWorkFocus() })
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color.surface)
+                // 专注模式：题目铺满当背景层，草稿纸半透明浮在上面（写算式时能看见原题）。
+                // 这里用 ZStack 是安全的：ProblemPanel 不含 ScratchCanvasView，
+                // 全局只有 WorkPanel 里那一个画布会写 model.canvasSize。
+                ZStack(alignment: .top) {
+                    ProblemPanel(state: state,
+                                 workPanelHidden: .constant(false),
+                                 focusBackground: true)
+
+                    WorkPanel(state: state,
+                              onHide: { workFocus = false },
+                              onExitFocus: { exitWorkFocus() },
+                              translucentPaper: true)
+                }
+                .background(Color.canvasBG)
             } else {
                 // 恒定左右两栏：左 = 题目卡片（+ 可收起的草稿作答卡片），右 = AI 助教卡片
                 SplitPane(leftWidth: leftWidth,
@@ -212,18 +216,23 @@ extension View {
 struct ProblemPanel: View {
     @ObservedObject var state: TutorState
     @Binding var workPanelHidden: Bool
+    /// 专注模式的背景层：铺满整屏只显示题目正文，隐藏自己的标题栏与来源按钮条
+    var focusBackground: Bool = false
 
     var body: some View {
         VStack(spacing: 0) {
-            PanelHeader(title: "当前题目", icon: "book.closed",
-                        subtitle: "\(state.idx + 1) / \(max(state.problems.count, 1))") {
-                if let topic = state.currentProblem?.topic, !topic.isEmpty {
-                    SoftTag(text: topic)
+            // 背景层只留题目正文：标题栏与「显示草稿与作答区」让位给浮在上面的草稿层
+            if !focusBackground {
+                PanelHeader(title: "当前题目", icon: "book.closed",
+                            subtitle: "\(state.idx + 1) / \(max(state.problems.count, 1))") {
+                    if let topic = state.currentProblem?.topic, !topic.isEmpty {
+                        SoftTag(text: topic)
+                    }
                 }
             }
 
             // 做题区收起后这里是唯一的恢复入口 —— 单独占一行，300pt 窄栏也能完整展示
-            if workPanelHidden {
+            if !focusBackground, workPanelHidden {
                 HStack {
                     Button {
                         workPanelHidden = false
@@ -244,7 +253,7 @@ struct ProblemPanel: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if let p = state.currentProblem {
-                        RichText(text: p.text, fontSize: 15)
+                        RichText(text: p.text, fontSize: focusBackground ? 17 : 15)
                         if let fig = p.figureImage, let img = ImageUtil.image(fromDataURL: fig) {
                             ProblemFigureImage(image: img)
                         } else if let fig = p.figure {
@@ -257,49 +266,53 @@ struct ProblemPanel: View {
                             .frame(minHeight: 160)
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 16)
-                .frame(maxWidth: 720, alignment: .leading)
+                // 背景层顶部要让开草稿层不透明的头部（标题栏 + 答案行 ≈ 92pt）
+                .padding(.horizontal, focusBackground ? 40 : 20)
+                .padding(.top, focusBackground ? 92 : 16)
+                .padding(.bottom, 16)
+                .frame(maxWidth: focusBackground ? 900 : 720, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .background(Color.contentBackground)
 
             // 题目来源动作条（对齐 Web 端 .problem-subbar；FlowLayout 保证 300pt 不裁边）
-            FlowLayout(spacing: 6, rowSpacing: 6) {
-                Button {
-                    CameraWindow.shared.show { img in
-                        if let d = ImageUtil.jpegDataURL(from: img, maxEdge: 1600) {
-                            state.ingest(image: d, target: .problem)
+            if !focusBackground {
+                FlowLayout(spacing: 6, rowSpacing: 6) {
+                    Button {
+                        CameraWindow.shared.show { img in
+                            if let d = ImageUtil.jpegDataURL(from: img, maxEdge: 1600) {
+                                state.ingest(image: d, target: .problem)
+                            }
                         }
+                    } label: {
+                        Label("拍照识题", systemImage: "camera")
                     }
-                } label: {
-                    Label("拍照识题", systemImage: "camera")
-                }
-                .buttonStyle(.studioSecondaryCompact)
-                .help("调用 Continuity Camera 拍摄题目")
+                    .buttonStyle(.studioSecondaryCompact)
+                    .help("调用 Continuity Camera 拍摄题目")
 
-                Button {
-                    pickProblemSource { url in ingestProblemSource(url) }
-                } label: {
-                    Label("上传试卷", systemImage: "doc.badge.plus")
-                }
-                .buttonStyle(.studioSecondaryCompact)
-                .help("选择题目图片 / PDF / Word / PPT")
+                    Button {
+                        pickProblemSource { url in ingestProblemSource(url) }
+                    } label: {
+                        Label("上传试卷", systemImage: "doc.badge.plus")
+                    }
+                    .buttonStyle(.studioSecondaryCompact)
+                    .help("选择题目图片 / PDF / Word / PPT")
 
-                Button {
-                    state.showManualInput = true
-                } label: {
-                    Label("手动输入", systemImage: "square.and.pencil")
+                    Button {
+                        state.showManualInput = true
+                    } label: {
+                        Label("手动输入", systemImage: "square.and.pencil")
+                    }
+                    .buttonStyle(.studioSecondaryCompact)
+                    .help("手动录入题目文本")
                 }
-                .buttonStyle(.studioSecondaryCompact)
-                .help("手动录入题目文本")
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.surfaceSubtle)
-            .overlay(alignment: .top) {
-                Rectangle().fill(Color.hairline).frame(height: 1)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.surfaceSubtle)
+                .overlay(alignment: .top) {
+                    Rectangle().fill(Color.hairline).frame(height: 1)
+                }
             }
         }
         // 整块题目区都能接图
@@ -468,6 +481,8 @@ struct WorkPanel: View {
     var onEnterFocus: () -> Void = {}
     /// 非 nil 表示当前正处于专注模式（标题栏显示「退出全屏」，隐藏「收起」）
     var onExitFocus: (() -> Void)? = nil
+    /// 专注模式下草稿纸半透明（透出下面的题目背景层）；标题栏与答案行仍不透明
+    var translucentPaper: Bool = false
 
     private func submitCurrentAnswer() async {
         let answer = state.answerDraft
@@ -595,9 +610,10 @@ struct WorkPanel: View {
             }
 
             // 工程网格草稿板 + 悬浮深色工具 Dock
-            ScratchCanvasView(model: state.scratch) {
-                Task { await state.recognizeScratch() }
-            }
+            // 专注模式下纸面与网格半透明，笔迹仍画在不透明墨迹层上
+            ScratchCanvasView(model: state.scratch,
+                              onRecognize: { Task { await state.recognizeScratch() } },
+                              translucentPaper: translucentPaper)
         }
         // 整块做题区都能接图，默认按「解答」处理
         .imageDrop(state: state, target: .answer)
