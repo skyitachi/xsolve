@@ -28,8 +28,9 @@ struct TutorView: View {
     }
 
     /// 原窗口布局：左 = 题目卡片（+ 草稿作答卡片），右 = AI 助教卡片。
-    /// 专注模式下把草稿抽走（`includeWorkPanel: false`），剩下的部分原样留在蒙层底下当背景。
-    private func panes(includeWorkPanel: Bool) -> some View {
+    /// 专注模式下把草稿抽走（`includeWorkPanel: false`）并隐藏助教（`hideTutor`），
+    /// 剩下的题目原样留在蒙层底下当背景。
+    private func panes(includeWorkPanel: Bool, hideTutor: Bool = false) -> some View {
         // 恒定左右两栏：左 = 题目卡片（+ 可收起的草稿作答卡片），右 = AI 助教卡片
         SplitPane(leftWidth: leftWidth,
                   minLeft: minLeft,
@@ -71,6 +72,12 @@ struct TutorView: View {
                 .shadow(color: Color.black.opacity(0.03), radius: 3, y: 1)
                 .padding(.trailing, 10)
                 .padding(.vertical, 10)
+                // 专注模式：AI 助教整块隐藏，蒙层底下只留题目。
+                // ⚠️ 用 opacity 而不是 if：拖走视图会让右栏重建（对话滚动位置复位，
+                //    也等于给「进专注」多加一次结构变化）；透明则布局与身份都不动，
+                //    题目位置也不会因为右栏消失而挪动。
+                .opacity(hideTutor ? 0 : 1)
+                .allowsHitTesting(!hideTutor)
         }
         .background(Color.canvasBG)
         // ⚠️ minWidth 不能高于 760：保证 NavigationSplitView 在 1080pt 最小窗口下约束有解
@@ -78,8 +85,8 @@ struct TutorView: View {
     }
 
     var body: some View {
-        // 专注模式 = 截图工具的「标注层」：底下仍是原来的两栏窗口（题目 + AI 对话），
-        // 只是把草稿抽走，换成一整层可写的压暗蒙层盖在上面（侧栏收起后铺满整窗）。
+        // 专注模式 = 截图工具的「标注层」：底下只留题目（草稿抽走、AI 助教隐藏），
+        // 上面盖一整层可写的压暗蒙层（侧栏收起后铺满整窗）。
         //
         // ⚠️ 必须写成「一份 panes + 条件蒙层」，不能 if/else 各写一份 panes：
         //    if/else 的两个分支在 SwiftUI 里是两个视图身份，进专注时整个 detail 会被
@@ -87,7 +94,8 @@ struct TutorView: View {
         // ⚠️ 底层绝不能同时渲染 WorkPanel —— 两个 ScratchCanvasView 会互相覆盖
         //    model.canvasSize，笔迹随即错位（项目踩过的坑），所以用 includeWorkPanel 抽走。
         ZStack(alignment: .top) {
-            panes(includeWorkPanel: !workFocus)
+            // 专注模式下背景只剩题目：草稿抽走、AI 助教隐藏，蒙层底下干净好读题。
+            panes(includeWorkPanel: !workFocus, hideTutor: workFocus)
 
             if workFocus {
                 WorkPanel(state: state,

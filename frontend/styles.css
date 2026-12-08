@@ -311,6 +311,10 @@ html.work-focus .panel-problem {
 }
 html.work-focus .mobile-tabbar,
 html.work-focus .panel-resizer { display: none !important; }
+/* 放大草稿区时 AI 助教整块隐藏：蒙层底下只留题目。
+   用 visibility 而不是 display —— 保留列宽，题目位置与尺寸都不跳，
+   笔迹映射（按画布尺寸等比搬运）也就不会因此再变一次。 */
+html.work-focus .panel-ai { visibility: hidden; }
 /* 全屏只留可写蒙层 + 底部工具坞：草稿自己的标题栏（拍解答/全屏/收起）与最终答案行整条隐藏。
    退出全屏改由工具坞里的「退出」按钮和 Esc 承担（触屏设备没有 Esc，所以必须留按钮）。 */
 html.work-focus .panel-work .panel-title,

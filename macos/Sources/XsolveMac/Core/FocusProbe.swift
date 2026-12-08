@@ -106,7 +106,8 @@ enum FocusProbe {
             check("基线侧栏展开", !c0)
             if canCheckToolbar { check("基线工具栏可见", t0, toolbarInfo()) }
             else { log("·（自建窗口无 toolbar，工具栏用例见 --uiauto --focus）") }
-            capture(host, "step0-baseline")
+            let rep0 = capture(host, "step0-baseline")
+            let darkBaseline = rep0.map(rightHalfDarkRatio) ?? -1
             let composerBefore = firstTextView(host).map(ObjectIdentifier.init)
             log("基线 composer NSTextView = \(composerBefore.map(String.init(describing:)) ?? "未找到")")
 
@@ -118,7 +119,11 @@ enum FocusProbe {
                 + " 收起=\(c1) 工具栏=\(toolbarInfo())")
             check("专注时侧栏收起", c1)
             if canCheckToolbar { check("专注时工具栏隐藏", !toolbarVisible()) }
-            capture(host, "step1-focus")
+            let darkFocus = capture(host, "step1-focus").map(rightHalfDarkRatio) ?? -1
+            log("右半深色像素占比：基线 \(String(format: "%.4f", darkBaseline)) → 专注 \(String(format: "%.4f", darkFocus))")
+            check("基线右栏有内容（对照有效）", darkBaseline > 0.004)
+            check("专注时右栏没有文字", darkFocus >= 0 && darkFocus < 0.004,
+                  String(format: "占比 %.4f（基线 %.4f）", darkFocus, darkBaseline))
 
             // ---- 视图身份：收起侧栏不能把 detail 重建，否则草稿笔迹和对话会没 ----
             // 用 chat composer 的底层 NSTextView 当探针：SwiftUI 若重建 TutorView，
@@ -227,11 +232,32 @@ enum FocusProbe {
         return nil
     }
 
-    private static func capture(_ host: NSView, _ tag: String) {
-        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+    @discardableResult
+    private static func capture(_ host: NSView, _ tag: String) -> NSBitmapImageRep? {
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return nil }
         host.cacheDisplay(in: host.bounds, to: rep)
         if let d = rep.representation(using: .png, properties: [:]) {
             try? d.write(to: URL(fileURLWithPath: "/tmp/xsfocus/\(tag).png"))
         }
+        return rep
+    }
+
+    /// 右半区域「深色像素」占比：有对话文字时明显高于纯背景。
+    /// 用来断言「专注时 AI 助教真的隐藏了」—— opacity 0 之后那里只剩浅色网格线，
+    /// 深色像素占比会掉到接近 0；纯看视图树判断不出 opacity。
+    private static func rightHalfDarkRatio(_ rep: NSBitmapImageRep) -> Double {
+        let w = rep.pixelsWide, h = rep.pixelsHigh
+        guard w > 40, h > 40 else { return -1 }
+        var dark = 0, total = 0
+        // 避开边界：起于右半再内缩 5%（躲开题目卡片右沿的 hairline），上下各留 1/6 与 1/8
+        for y in stride(from: h / 6, to: h - h / 8, by: 3) {
+            for x in stride(from: w / 2 + w / 20, to: w - w / 20, by: 3) {
+                guard let c = rep.colorAt(x: x, y: y) else { continue }
+                total += 1
+                let lum = 0.299 * c.redComponent + 0.587 * c.greenComponent + 0.114 * c.blueComponent
+                if lum < 0.45 { dark += 1 }
+            }
+        }
+        return total > 0 ? Double(dark) / Double(total) : -1
     }
 }
