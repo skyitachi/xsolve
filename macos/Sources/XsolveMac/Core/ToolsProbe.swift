@@ -60,10 +60,16 @@ enum ToolsProbe {
              ProblemPanel(state: state, workPanelHidden: .constant(false)),
              width: 420, height: 220)
 
-        // 专注模式（全屏浮层）：草稿标题栏与最终答案行整条不渲染，只剩画布 + 悬浮 Dock，
-        // Dock 末尾多一个「退出」。整块铺满，不做右边界断言。
+        // 专注模式（标注层）：底下的题目面板照常在，草稿变成一整层压暗蒙层盖在上面；
+        // 草稿标题栏与最终答案行整条不渲染，只剩画布 + 悬浮 Dock，Dock 末尾多一个「退出」。
+        // 整块铺满，不做右边界断言。
         snap("focus-1200",
-             WorkPanel(state: state, onExitFocus: {}, translucentPaper: true),
+             ZStack(alignment: .top) {
+                 ProblemPanel(state: state, workPanelHidden: .constant(false))
+                     .background(Color.surface)
+                 WorkPanel(state: state, onExitFocus: {}, translucentPaper: true)
+                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+             },
              width: 1200, height: 700, fullBleed: true)
 
         // 解答图预览条：缩略图 + 附言框 + 「发给 AI 检查」+「取消」。

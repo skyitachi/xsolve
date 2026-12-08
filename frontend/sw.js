@@ -11,7 +11,7 @@
 // v11：拆题部分成功时提示用户（chat.js 处理 split_problems_partial）
 // v20：Design System v3（Crisp Studio 极简现代工作台：design-tokens.css + 全站样式重构 + 工程网格草稿纸与墨水三色）
 // v23：草稿全屏专注模式（work-focus 覆盖层 + 全屏图标）+ 草稿导出长边缩到 1600px
-const CACHE = 'xsolve-shell-v26';
+const CACHE = 'xsolve-shell-v27';
 
 const SHELL = [
   '/',

@@ -282,9 +282,11 @@ html.work-hidden .panel-work { display: none !important; }
 html.work-hidden .panel-problem { grid-row: 1 / span 3; }
 html.work-hidden #resizer-rows { display: none !important; }
 
-/* ---------- 4.1 草稿全屏专注模式 ---------- */
-/* 无屏数位板（XPPen 等）的驱动映射只能固定到屏幕上一块矩形：把草稿区做成
-   fixed 全屏覆盖层，驱动工作区设成「本屏全屏」后笔尖坐标就永久对齐。
+/* ---------- 4.1 草稿全屏专注模式（蒙层盖在原窗口上） ---------- */
+/* 无屏数位板的驱动工作区只能映射到屏幕上一块固定矩形：把草稿层做成 fixed 全屏蒙层，
+   驱动工作区设成「本屏全屏」后笔尖坐标就永久对齐。
+   观感对齐截图工具的标注模式：原窗口（题目 + AI 对话）照常在底下，蒙层压暗它、笔迹画在
+   蒙层上 —— 不把题目搬进草稿区，也不重排布局，只是原窗口跟着蒙层一起变大。
    注意：work-hidden 与 work-focus 冲突（前者 display:none），进入专注前 JS 会先清掉 work-hidden。 */
 html.work-focus .panel-work {
   position: fixed;
@@ -294,35 +296,25 @@ html.work-focus .panel-work {
   padding: 0;
   margin: 0;
   box-shadow: none;
-  /* 草稿层自身透明：纸面之外的地方直接透出下面的题目背景层 */
+  /* 蒙层由内部 .scratch-stage 提供，面板本身不能有底色，否则底下的题目被彻底挡住 */
   background: transparent;
 }
-/* 背景层：题目面板铺满整屏，草稿纸半透明盖在上面 —— 写算式时能看见原题 */
+/* 原窗口跟着蒙层变大：铺满视口、消掉外留白与卡片圆角。
+   高度必须是「视口 − 顶栏」：layout 的起点在顶栏下方，用 100dvh 会向下溢出 52px，
+   题目卡片底部（来源按钮条）被裁掉一半。 */
+html.work-focus .layout { padding: 0; height: calc(100dvh - var(--header-h)); }
+/* 草稿区被抽成蒙层后 grid 的第三行空出来，让题目整列铺满（否则题目只占上半屏） */
 html.work-focus .panel-problem {
-  display: flex !important;
-  position: fixed;
-  inset: 0;
-  z-index: 79;
+  grid-row: 1 / span 3;
   border-radius: 0;
   box-shadow: none;
-  background: var(--bg);
 }
-/* 背景层自己的标题栏与来源按钮让位：全屏只留题目正文 */
-html.work-focus .panel-problem .panel-title,
-html.work-focus .panel-problem .problem-subbar { display: none !important; }
-/* 全屏只留草稿纸 + 底部工具坞：草稿自己的标题栏（拍解答/全屏/收起）与最终答案行整条隐藏。
+html.work-focus .mobile-tabbar,
+html.work-focus .panel-resizer { display: none !important; }
+/* 全屏只留可写蒙层 + 底部工具坞：草稿自己的标题栏（拍解答/全屏/收起）与最终答案行整条隐藏。
    退出全屏改由工具坞里的「退出」按钮和 Esc 承担（触屏设备没有 Esc，所以必须留按钮）。 */
 html.work-focus .panel-work .panel-title,
 html.work-focus .panel-work .work-answer { display: none !important; }
-/* 头部不再占位，题目从接近顶部开始（留 18px 呼吸感，不贴边）；
-   底部留出让工具坞浮起的高度，免得最后一行被永久压住 */
-html.work-focus .panel-problem .problem-body-scroll { padding-top: 18px; padding-bottom: 96px; }
-html.work-focus .panel-problem .problem-content { max-width: 920px; margin: 0 auto; }
-
-html.work-focus .panel-ai,
-html.work-focus .mobile-tabbar,
-html.work-focus .panel-resizer { display: none !important; }
-html.work-focus .layout { padding: 0; height: 100dvh; }
 /* 全屏时「收起」已随标题栏一起隐藏，这里不用再处理 */
 /* 全屏工具坞放宽，按钮不再挤 */
 html.work-focus .work-tools { max-width: calc(100% - 40px); bottom: 20px; }
@@ -352,7 +344,6 @@ html.work-focus .scratch-watermark { display: none; }
    同时把「退出」提到横滑条第一位：触屏设备没有 Esc，它必须一眼可见，
    否则要横滑到最右才能退出全屏。 */
 @media (max-width: 768px) {
-  html.work-focus .panel-problem .problem-body-scroll { padding-top: 56px; padding-bottom: 16px; }
   html.work-focus .work-tools .tool.focus-exit-tool { order: -1; margin-right: 2px; }
   html.work-focus .work-tools .dock-sep.focus-exit-sep { display: none; }
 }

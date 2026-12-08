@@ -25,56 +25,28 @@ struct TutorView: View {
         )
     }
 
-    var body: some View {
-        Group {
-            if workFocus {
-                // 专注模式：题目铺满当背景层，草稿纸半透明浮在上面（写算式时能看见原题）。
-                // 这里用 ZStack 是安全的：ProblemPanel 不含 ScratchCanvasView，
-                // 全局只有 WorkPanel 里那一个画布会写 model.canvasSize。
-                ZStack(alignment: .top) {
-                    ProblemPanel(state: state,
-                                 workPanelHidden: .constant(false),
-                                 focusBackground: true)
+    /// 原窗口布局：左 = 题目卡片（+ 草稿作答卡片），右 = AI 助教卡片。
+    /// 专注模式下把草稿抽走（`includeWorkPanel: false`），剩下的部分原样留在蒙层底下当背景。
+    private func panes(includeWorkPanel: Bool) -> some View {
+        // 恒定左右两栏：左 = 题目卡片（+ 可收起的草稿作答卡片），右 = AI 助教卡片
+        SplitPane(leftWidth: leftWidth,
+                  minLeft: minLeft,
+                  minRight: 380,
+                  defaultWidth: defaultLeft) {
+            VStack(spacing: 10) {
+                ProblemPanel(state: state, workPanelHidden: $workPanelHidden)
+                    .background(Color.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(Color.hairline, lineWidth: 1)
+                    )
+                    .shadow(color: Color.black.opacity(0.03), radius: 3, y: 1)
 
+                if includeWorkPanel && !workPanelHidden {
                     WorkPanel(state: state,
-                              onHide: { workFocus = false },
-                              onExitFocus: { exitWorkFocus() },
-                              translucentPaper: true)
-                }
-                .background(Color.canvasBG)
-            } else {
-                // 恒定左右两栏：左 = 题目卡片（+ 可收起的草稿作答卡片），右 = AI 助教卡片
-                SplitPane(leftWidth: leftWidth,
-                          minLeft: minLeft,
-                          minRight: 380,
-                          defaultWidth: defaultLeft) {
-                    VStack(spacing: 10) {
-                        ProblemPanel(state: state, workPanelHidden: $workPanelHidden)
-                            .background(Color.surface)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .stroke(Color.hairline, lineWidth: 1)
-                            )
-                            .shadow(color: Color.black.opacity(0.03), radius: 3, y: 1)
-
-                        if !workPanelHidden {
-                            WorkPanel(state: state,
-                                      onHide: { workPanelHidden = true },
-                                      onEnterFocus: { enterWorkFocus() })
-                                .background(Color.surface)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .stroke(Color.hairline, lineWidth: 1)
-                                )
-                                .shadow(color: Color.black.opacity(0.03), radius: 3, y: 1)
-                        }
-                    }
-                    .padding(.leading, 10)
-                    .padding(.vertical, 10)
-                } right: {
-                    ChatPanel(state: state)
+                              onHide: { workPanelHidden = true },
+                              onEnterFocus: { enterWorkFocus() })
                         .background(Color.surface)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .overlay(
@@ -82,12 +54,46 @@ struct TutorView: View {
                                 .stroke(Color.hairline, lineWidth: 1)
                         )
                         .shadow(color: Color.black.opacity(0.03), radius: 3, y: 1)
-                        .padding(.trailing, 10)
-                        .padding(.vertical, 10)
+                }
+            }
+            .padding(.leading, 10)
+            .padding(.vertical, 10)
+        } right: {
+            ChatPanel(state: state)
+                .background(Color.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Color.hairline, lineWidth: 1)
+                )
+                .shadow(color: Color.black.opacity(0.03), radius: 3, y: 1)
+                .padding(.trailing, 10)
+                .padding(.vertical, 10)
+        }
+        .background(Color.canvasBG)
+        // ⚠️ minWidth 不能高于 760：保证 NavigationSplitView 在 1080pt 最小窗口下约束有解
+        .frame(minWidth: 760, minHeight: 520)
+    }
+
+    var body: some View {
+        Group {
+            if workFocus {
+                // 专注模式 = 截图工具的「标注层」：底下仍是原来的两栏窗口（题目 + AI 对话），
+                // 只是把草稿抽走，换成一整层可写的压暗蒙层盖在上面（窗口本身已全屏）。
+                // 关键：底层绝不能同时渲染 WorkPanel —— 两个 ScratchCanvasView 会互相覆盖
+                // model.canvasSize，笔迹随即错位（项目踩过的坑）。
+                ZStack(alignment: .top) {
+                    panes(includeWorkPanel: false)
+
+                    WorkPanel(state: state,
+                              onHide: { workFocus = false },
+                              onExitFocus: { exitWorkFocus() },
+                              translucentPaper: true)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .background(Color.canvasBG)
-                // ⚠️ minWidth 不能高于 760：保证 NavigationSplitView 在 1080pt 最小窗口下约束有解
-                .frame(minWidth: 760, minHeight: 520)
+            } else {
+                panes(includeWorkPanel: true)
             }
         }
         // 截图后 Cmd+V 直接进（与 Web 端 paste 处理一致）
@@ -216,23 +222,17 @@ extension View {
 struct ProblemPanel: View {
     @ObservedObject var state: TutorState
     @Binding var workPanelHidden: Bool
-    /// 专注模式的背景层：铺满整屏只显示题目正文，隐藏自己的标题栏与来源按钮条
-    var focusBackground: Bool = false
-
     var body: some View {
         VStack(spacing: 0) {
-            // 背景层只留题目正文：标题栏与「显示草稿与作答区」让位给浮在上面的草稿层
-            if !focusBackground {
-                PanelHeader(title: "当前题目", icon: "book.closed",
-                            subtitle: "\(state.idx + 1) / \(max(state.problems.count, 1))") {
-                    if let topic = state.currentProblem?.topic, !topic.isEmpty {
-                        SoftTag(text: topic)
-                    }
+            PanelHeader(title: "当前题目", icon: "book.closed",
+                        subtitle: "\(state.idx + 1) / \(max(state.problems.count, 1))") {
+                if let topic = state.currentProblem?.topic, !topic.isEmpty {
+                    SoftTag(text: topic)
                 }
             }
 
             // 做题区收起后这里是唯一的恢复入口 —— 单独占一行，300pt 窄栏也能完整展示
-            if !focusBackground, workPanelHidden {
+            if workPanelHidden {
                 HStack {
                     Button {
                         workPanelHidden = false
@@ -253,7 +253,7 @@ struct ProblemPanel: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if let p = state.currentProblem {
-                        RichText(text: p.text, fontSize: focusBackground ? 17 : 15)
+                        RichText(text: p.text, fontSize: 15)
                         if let fig = p.figureImage, let img = ImageUtil.image(fromDataURL: fig) {
                             ProblemFigureImage(image: img)
                         } else if let fig = p.figure {
@@ -266,53 +266,50 @@ struct ProblemPanel: View {
                             .frame(minHeight: 160)
                     }
                 }
-                // 背景层顶部要让开草稿层不透明的头部（标题栏 + 答案行 ≈ 92pt）
-                .padding(.horizontal, focusBackground ? 40 : 20)
-                .padding(.top, focusBackground ? 92 : 16)
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
                 .padding(.bottom, 16)
-                .frame(maxWidth: focusBackground ? 900 : 720, alignment: .leading)
+                .frame(maxWidth: 720, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .background(Color.contentBackground)
 
             // 题目来源动作条（对齐 Web 端 .problem-subbar；FlowLayout 保证 300pt 不裁边）
-            if !focusBackground {
-                FlowLayout(spacing: 6, rowSpacing: 6) {
-                    Button {
-                        CameraWindow.shared.show { img in
-                            if let d = ImageUtil.jpegDataURL(from: img, maxEdge: 1600) {
-                                state.ingest(image: d, target: .problem)
-                            }
+            FlowLayout(spacing: 6, rowSpacing: 6) {
+                Button {
+                    CameraWindow.shared.show { img in
+                        if let d = ImageUtil.jpegDataURL(from: img, maxEdge: 1600) {
+                            state.ingest(image: d, target: .problem)
                         }
-                    } label: {
-                        Label("拍照识题", systemImage: "camera")
                     }
-                    .buttonStyle(.studioSecondaryCompact)
-                    .help("调用 Continuity Camera 拍摄题目")
-
-                    Button {
-                        pickProblemSource { url in ingestProblemSource(url) }
-                    } label: {
-                        Label("上传试卷", systemImage: "doc.badge.plus")
-                    }
-                    .buttonStyle(.studioSecondaryCompact)
-                    .help("选择题目图片 / PDF / Word / PPT")
-
-                    Button {
-                        state.showManualInput = true
-                    } label: {
-                        Label("手动输入", systemImage: "square.and.pencil")
-                    }
-                    .buttonStyle(.studioSecondaryCompact)
-                    .help("手动录入题目文本")
+                } label: {
+                    Label("拍照识题", systemImage: "camera")
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.surfaceSubtle)
-                .overlay(alignment: .top) {
-                    Rectangle().fill(Color.hairline).frame(height: 1)
+                .buttonStyle(.studioSecondaryCompact)
+                .help("调用 Continuity Camera 拍摄题目")
+
+                Button {
+                    pickProblemSource { url in ingestProblemSource(url) }
+                } label: {
+                    Label("上传试卷", systemImage: "doc.badge.plus")
                 }
+                .buttonStyle(.studioSecondaryCompact)
+                .help("选择题目图片 / PDF / Word / PPT")
+
+                Button {
+                    state.showManualInput = true
+                } label: {
+                    Label("手动输入", systemImage: "square.and.pencil")
+                }
+                .buttonStyle(.studioSecondaryCompact)
+                .help("手动录入题目文本")
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.surfaceSubtle)
+            .overlay(alignment: .top) {
+                Rectangle().fill(Color.hairline).frame(height: 1)
             }
         }
         // 整块题目区都能接图
