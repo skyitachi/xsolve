@@ -282,6 +282,35 @@ html.work-hidden .panel-work { display: none !important; }
 html.work-hidden .panel-problem { grid-row: 1 / span 3; }
 html.work-hidden #resizer-rows { display: none !important; }
 
+/* ---------- 4.1 草稿全屏专注模式 ---------- */
+/* 无屏数位板（XPPen 等）的驱动映射只能固定到屏幕上一块矩形：把草稿区做成
+   fixed 全屏覆盖层，驱动工作区设成「本屏全屏」后笔尖坐标就永久对齐。
+   注意：work-hidden 与 work-focus 冲突（前者 display:none），进入专注前 JS 会先清掉 work-hidden。 */
+html.work-focus .panel-work {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  border-radius: 0;
+  padding: 0;
+  margin: 0;
+  box-shadow: none;
+}
+html.work-focus .panel-problem,
+html.work-focus .panel-ai,
+html.work-focus .mobile-tabbar,
+html.work-focus .panel-resizer { display: none !important; }
+html.work-focus .layout { padding: 0; height: 100dvh; }
+/* 全屏时隐藏「收起」，只留退出 */
+html.work-focus .panel-collapse-btn { display: none !important; }
+/* 全屏工具坞放宽，按钮不再挤 */
+html.work-focus .work-tools { max-width: calc(100% - 40px); bottom: 20px; }
+/* 专注按钮：常态低调，hover 用强调色提示「这是全屏开关」 */
+.focus-work-btn:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent-border);
+}
+
 .work-restore-btn {
   display: none;
   align-items: center;
@@ -1668,6 +1697,25 @@ button, .tool, .mobile-tab, .chat-action-btn, .mode-btn, label.tool { -webkit-us
 
 @media (max-width: 768px) and (orientation: landscape) and (max-height: 500px) {
   #scratch { min-height: 150px; }
+}
+
+/* ---------- 12.1 全屏专注模式：移动端 / 窄屏适配 ---------- */
+@media (max-width: 768px) {
+  /* 移动端 .panel 默认 display:none（仅 mobile-active 那个可见），
+     专注覆盖层必须强制显示做题面板，否则从「题目」Tab 进全屏会是一片空白。 */
+  html.work-focus .panel-work { display: flex !important; }
+  /* 移动端工具栏本来就是流内单行横滑条，覆盖 4.1 里桌面端的底部悬浮定位 */
+  html.work-focus .work-tools {
+    position: static;
+    transform: none;
+    bottom: auto;
+    max-width: none;
+  }
+}
+
+@media (max-width: 480px) {
+  /* 窄屏标题栏空间紧：全屏按钮只留图标，避免标题栏挤爆 */
+  .focus-work-label { display: none; }
 }
 
 @media (max-width: 340px) {

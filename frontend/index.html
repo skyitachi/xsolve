@@ -46,6 +46,9 @@
       <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></symbol>
       <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
       <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"/></symbol>
+      <!-- 全屏 / 退出全屏：四角向外的箭头 / 向内的箭头 -->
+      <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M4 4l6 6"/><path d="M20 9V4h-5M20 4l-6 6"/><path d="M4 15v5h5M4 20l6-6"/><path d="M20 15v5h-5M20 20l-6-6"/></symbol>
+      <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M3 3l6 6M9 5v4H5"/><path d="M21 3l-6 6M15 5v4h4"/><path d="M3 21l6-6M9 19v-4H5"/><path d="M21 21l-6-6M15 19v-4h4"/></symbol>
       <symbol id="i-settings" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></symbol>
       <symbol id="i-users" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
       <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></symbol>
@@ -187,6 +190,9 @@
           <label class="panel-pill-btn desktop-only-inline" for="upload-answer-album" title="从相册或本地选择纸面解答图片">
             <svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-image"/></svg>选解答图
           </label>
+          <button id="btn-focus-work" class="panel-pill-btn focus-work-btn" type="button" title="全屏专注草稿（按 Esc 退出）" aria-label="全屏草稿">
+            <svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-expand"/></svg><span class="focus-work-label">全屏</span>
+          </button>
           <button id="collapse-work-panel" class="panel-collapse-btn" type="button" title="收起做题区" aria-label="隐藏做题区">
             <span class="collapse-label">收起</span>
             <svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-chevron-down"/></svg>

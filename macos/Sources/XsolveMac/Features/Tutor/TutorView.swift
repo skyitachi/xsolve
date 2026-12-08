@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 // MARK: - 做题主界面（Design System v3 · Crisp Studio 独立悬浮面板布局）
 
@@ -9,6 +10,9 @@ struct TutorView: View {
     @AppStorage("xsolve_work_panel_hidden") private var workPanelHidden = false
     // 两栏宽度：自己存（HSplitView 记不住，拖动还会被 idealWidth 覆盖 → 「拖不动」）
     @AppStorage("xsolve_left_panel_width") private var leftWidthStored: Double = 560
+    /// 专注模式：草稿区独占整块屏幕（无屏数位板的驱动工作区只能映射到固定矩形，
+    /// 窗口一挪笔尖就错位；铺满整屏后「笔尖 = 屏幕坐标」永久对齐）
+    @State private var workFocus = false
 
     private var minLeft: CGFloat { workPanelHidden ? 300 : 360 }
     private var defaultLeft: CGFloat { workPanelHidden ? 420 : 560 }
@@ -21,23 +25,52 @@ struct TutorView: View {
     }
 
     var body: some View {
-        // 恒定左右两栏：左 = 题目卡片（+ 可收起的草稿作答卡片），右 = AI 助教卡片
-        SplitPane(leftWidth: leftWidth,
-                  minLeft: minLeft,
-                  minRight: 380,
-                  defaultWidth: defaultLeft) {
-            VStack(spacing: 10) {
-                ProblemPanel(state: state, workPanelHidden: $workPanelHidden)
+        Group {
+            if workFocus {
+                // 专注模式：草稿作答区独占整块屏幕（Esc / 标题栏按钮退出）
+                //
+                // ⚠️ 这里必须用 if/else，不能和下面两栏一起塞进 ZStack：
+                // state.scratch 是同一个 ScratchModel 实例，ScratchCanvasView 会在
+                // .onAppear/.onChange 里写 model.canvasSize = geo.size，
+                // 两个画布同时存在会互相覆盖 canvasSize → 笔迹坐标错位。
+                WorkPanel(state: state,
+                          onHide: { workFocus = false },
+                          onExitFocus: { exitWorkFocus() })
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(Color.hairline, lineWidth: 1)
-                    )
-                    .shadow(color: Color.black.opacity(0.03), radius: 3, y: 1)
+            } else {
+                // 恒定左右两栏：左 = 题目卡片（+ 可收起的草稿作答卡片），右 = AI 助教卡片
+                SplitPane(leftWidth: leftWidth,
+                          minLeft: minLeft,
+                          minRight: 380,
+                          defaultWidth: defaultLeft) {
+                    VStack(spacing: 10) {
+                        ProblemPanel(state: state, workPanelHidden: $workPanelHidden)
+                            .background(Color.surface)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .stroke(Color.hairline, lineWidth: 1)
+                            )
+                            .shadow(color: Color.black.opacity(0.03), radius: 3, y: 1)
 
-                if !workPanelHidden {
-                    WorkPanel(state: state, onHide: { workPanelHidden = true })
+                        if !workPanelHidden {
+                            WorkPanel(state: state,
+                                      onHide: { workPanelHidden = true },
+                                      onEnterFocus: { enterWorkFocus() })
+                                .background(Color.surface)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .stroke(Color.hairline, lineWidth: 1)
+                                )
+                                .shadow(color: Color.black.opacity(0.03), radius: 3, y: 1)
+                        }
+                    }
+                    .padding(.leading, 10)
+                    .padding(.vertical, 10)
+                } right: {
+                    ChatPanel(state: state)
                         .background(Color.surface)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .overlay(
@@ -45,25 +78,14 @@ struct TutorView: View {
                                 .stroke(Color.hairline, lineWidth: 1)
                         )
                         .shadow(color: Color.black.opacity(0.03), radius: 3, y: 1)
+                        .padding(.trailing, 10)
+                        .padding(.vertical, 10)
                 }
+                .background(Color.canvasBG)
+                // ⚠️ minWidth 不能高于 760：保证 NavigationSplitView 在 1080pt 最小窗口下约束有解
+                .frame(minWidth: 760, minHeight: 520)
             }
-            .padding(.leading, 10)
-            .padding(.vertical, 10)
-        } right: {
-            ChatPanel(state: state)
-                .background(Color.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(Color.hairline, lineWidth: 1)
-                )
-                .shadow(color: Color.black.opacity(0.03), radius: 3, y: 1)
-                .padding(.trailing, 10)
-                .padding(.vertical, 10)
         }
-        .background(Color.canvasBG)
-        // ⚠️ minWidth 不能高于 760：保证 NavigationSplitView 在 1080pt 最小窗口下约束有解
-        .frame(minWidth: 760, minHeight: 520)
         // 截图后 Cmd+V 直接进（与 Web 端 paste 处理一致）
         .imagePaste(state: state)
         .toolbar { toolbarContent }
@@ -73,6 +95,19 @@ struct TutorView: View {
             bootstrapped = true
             Task { await state.bootstrap(model: model) }
         }
+    }
+
+    /// 进入专注模式：窗口进系统全屏（铺满整块屏幕，驱动映射才对齐）；已在全屏则不重复切。
+    private func enterWorkFocus() {
+        workFocus = true
+        if let w = NSApp.keyWindow, !w.styleMask.contains(.fullScreen) {
+            w.toggleFullScreen(nil)
+        }
+    }
+
+    /// 退出专注模式：不强制退出系统全屏（用户可能本来就想全屏用），只恢复左右两栏布局。
+    private func exitWorkFocus() {
+        workFocus = false
     }
 
     @ToolbarContentBuilder
@@ -409,9 +444,30 @@ private struct TriangleFigure: View {
 
 // MARK: - 做题区（整合答案条 + 工程网格草稿纸 + 悬浮深色工具 Dock）
 
+/// 标题行动作按钮的标签样式：窄栏自动退化成纯图标
+///（320pt 下三个带字按钮会顶到右边界，「绝不裁切右边界」是设计系统硬约束）
+private struct WorkPanelActionLabelStyle: LabelStyle {
+    var compact: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        if compact {
+            configuration.icon
+        } else {
+            HStack(spacing: 4) {
+                configuration.icon
+                configuration.title
+            }
+        }
+    }
+}
+
 struct WorkPanel: View {
     @ObservedObject var state: TutorState
     var onHide: () -> Void = {}
+    /// 进入全屏专注模式
+    var onEnterFocus: () -> Void = {}
+    /// 非 nil 表示当前正处于专注模式（标题栏显示「退出全屏」，隐藏「收起」）
+    var onExitFocus: (() -> Void)? = nil
 
     private func submitCurrentAnswer() async {
         let answer = state.answerDraft
@@ -419,46 +475,76 @@ struct WorkPanel: View {
         await state.submitAnswer(answer)
     }
 
+    /// 标题行右侧动作（compact = 纯图标，供 320pt 窄栏降级）
+    private func headerActions(compact: Bool) -> some View {
+        HStack(spacing: 6) {
+            Menu {
+                Button("从文件选择解答图片") {
+                    pickImage { url in ingestImageFile(url, state: state, target: .answer) }
+                }
+                Button("打开相机拍摄纸面解答") {
+                    CameraWindow.shared.show { img in
+                        if let d = ImageUtil.jpegDataURL(from: img, maxEdge: 1280) {
+                            state.ingest(image: d, target: .answer)
+                        }
+                    }
+                }
+            } label: {
+                Label("拍解答", systemImage: "camera.viewfinder")
+                    .font(.system(size: 11.5, weight: .medium))
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(Color.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .stroke(Color.hairlineStrong, lineWidth: 1)
+            )
+            .help("上传纸面解答过程让 AI 检查")
+
+            if let onExitFocus {
+                Button(action: onExitFocus) {
+                    Label("退出全屏", systemImage: "arrow.down.right.and.arrow.up.left")
+                        .labelStyle(WorkPanelActionLabelStyle(compact: compact))
+                }
+                .buttonStyle(.studioSecondaryCompact)
+                .fixedSize()
+                .help("退出专注模式，回到题目与 AI 对话（Esc）")
+            } else {
+                Button(action: onEnterFocus) {
+                    Label("全屏", systemImage: "arrow.up.left.and.arrow.down.right")
+                        .labelStyle(WorkPanelActionLabelStyle(compact: compact))
+                }
+                .buttonStyle(.studioSecondaryCompact)
+                .fixedSize()
+                .help("全屏专注草稿（进入后窗口会全屏，按 Esc 退出）")
+            }
+
+            if onExitFocus == nil {
+                Button(action: onHide) {
+                    Label("收起", systemImage: "chevron.down")
+                        .labelStyle(WorkPanelActionLabelStyle(compact: compact))
+                }
+                .buttonStyle(.studioSecondaryCompact)
+                .fixedSize()
+                .help("收起草稿与作答区，题目与 AI 对话保留")
+            }
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            // 标题行：右置「拍解答」菜单与「收起」按钮，消除中间多余的工具栏层级
+            // 标题行：右置「拍解答」菜单、全屏/退出全屏与「收起」按钮，消除中间多余的工具栏层级
+            // 320pt 窄栏放不下三个带字按钮 → ViewThatFits 自动退化为纯图标（不许裁右边界）
             PanelHeader(title: "草稿与作答", icon: "pencil.and.outline") {
-                HStack(spacing: 6) {
-                    Menu {
-                        Button("从文件选择解答图片") {
-                            pickImage { url in ingestImageFile(url, state: state, target: .answer) }
-                        }
-                        Button("打开相机拍摄纸面解答") {
-                            CameraWindow.shared.show { img in
-                                if let d = ImageUtil.jpegDataURL(from: img, maxEdge: 1280) {
-                                    state.ingest(image: d, target: .answer)
-                                }
-                            }
-                        }
-                    } label: {
-                        Label("拍解答", systemImage: "camera.viewfinder")
-                            .font(.system(size: 11.5, weight: .medium))
-                    }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(Color.surface)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .stroke(Color.hairlineStrong, lineWidth: 1)
-                    )
-                    .help("上传纸面解答过程让 AI 检查")
-
-                    Button(action: onHide) {
-                        Label("收起", systemImage: "chevron.down")
-                    }
-                    .buttonStyle(.studioSecondaryCompact)
-                    .fixedSize()
-                    .help("收起草稿与作答区，题目与 AI 对话保留")
+                ViewThatFits(in: .horizontal) {
+                    headerActions(compact: false)
+                    headerActions(compact: true)
                 }
             }
 
@@ -515,6 +601,10 @@ struct WorkPanel: View {
         }
         // 整块做题区都能接图，默认按「解答」处理
         .imageDrop(state: state, target: .answer)
+        // Esc 退出专注模式：用 SwiftUI 的 macOS 退出命令 onExitCommand
+        //（焦点无关、沿响应链冒泡，比「隐藏 Button + keyboardShortcut(.cancelAction)」更稳；
+        //  非专注模式时 onExitFocus == nil，这里自动退化为空操作）
+        .onExitCommand { onExitFocus?() }
     }
 }
 

@@ -467,15 +467,49 @@ function exportScratchImage() {
   const h = elCanvas.height;
   if (w < 2 || h < 2) return null; // 画布还没量过尺寸，宁可不发也别发空图
 
+  // ① 墨迹包围盒：整块画布导出时空白太多，视觉模型降采样后字只剩几个像素
+  //    —— 与原生端 exportImage() 的 inkBounds 裁剪同一策略（那边注释里记了
+  //    「9 被读成 6」的真凶）。全屏模式下画布更大，这一步比缩放还关键。
+  //    只统计画笔笔画；eraser 的点不代表有墨，算进去会把包围盒撑到全屏。
+  const dpr = window.devicePixelRatio || 1;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const s of state.scratchStrokes) {
+    if (s.t === "eraser" || !s.p) continue;
+    for (const p of s.p) {
+      if (p.x < minX) minX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y > maxY) maxY = p.y;
+    }
+  }
+  let sx = 0, sy = 0, sw = w, sh = h;
+  if (isFinite(minX) && maxX > minX && maxY > minY) {
+    // 笔画坐标是 CSS 像素，画布是物理像素 —— 用 dpr 换算（与 resizeCanvas 一致）
+    const pad = 28 * dpr; // 留半个字高的边，否则起笔/落笔的圆头会被切掉
+    const ex = Math.min(w, maxX * dpr + pad);
+    const ey = Math.min(h, maxY * dpr + pad);
+    const bx = Math.max(0, minX * dpr - pad);
+    const by = Math.max(0, minY * dpr - pad);
+    if (ex - bx > 8 && ey - by > 8) { sx = bx; sy = by; sw = ex - bx; sh = ey - by; }
+  }
+
+  // ② 等比缩到长边 1600：全屏画布可能是 3840×2160（整屏 × dpr），原尺寸 JPEG
+  //    动辄几 MB，白烧 vision token；长边 1600 足够看清手写细节。
+  const MAX_EDGE = 1600;
+  const scale = Math.min(1, MAX_EDGE / Math.max(sw, sh));
+  const outW = Math.max(2, Math.round(sw * scale));
+  const outH = Math.max(2, Math.round(sh * scale));
+
   const off = document.createElement("canvas");
-  off.width = w;
-  off.height = h;
+  off.width = outW;
+  off.height = outH;
   const octx = off.getContext("2d");
   octx.fillStyle = "#ffffff";
-  octx.fillRect(0, 0, w, h);
-  octx.drawImage(elCanvas, 0, 0);
+  octx.fillRect(0, 0, outW, outH);
+  // 裁剪 + 等比缩放一步完成（不拉伸）：目标宽高按同一 scale 取整
+  octx.drawImage(elCanvas, sx, sy, sw, sh, 0, 0, outW, outH);
 
-  return off.toDataURL("image/jpeg", 0.9);
+  return off.toDataURL("image/jpeg", 0.85);
 }
 
 // 上传草稿图片到服务器

@@ -10,7 +10,8 @@
 // v10：弹窗打开时新题只累积不替换（dialogOpen 守卫，防刷屏核心不变量）
 // v11：拆题部分成功时提示用户（chat.js 处理 split_problems_partial）
 // v20：Design System v3（Crisp Studio 极简现代工作台：design-tokens.css + 全站样式重构 + 工程网格草稿纸与墨水三色）
-const CACHE = 'xsolve-shell-v22';
+// v23：草稿全屏专注模式（work-focus 覆盖层 + 全屏图标）+ 草稿导出长边缩到 1600px
+const CACHE = 'xsolve-shell-v23';
 
 const SHELL = [
   '/',

@@ -269,6 +269,67 @@ function initApp() {
   if (collapseWorkBtn) collapseWorkBtn.addEventListener("click", function () { setWorkPanelHidden(true); });
   if (workRestoreBtn) workRestoreBtn.addEventListener("click", function () { setWorkPanelHidden(false); });
 
+  // ========== 草稿全屏专注模式 ==========
+  // 无屏数位板的驱动映射只能固定到屏幕上一块矩形。把草稿区做成 fixed 全屏覆盖层，
+  // 驱动工作区设成「本屏全屏」后笔尖 = 屏幕坐标，永久对齐，窗口怎么挪都不影响。
+  var FOCUS_BTN = document.querySelector("#btn-focus-work");
+
+  function isWorkFocus() {
+    return document.documentElement.classList.contains("work-focus");
+  }
+
+  function setWorkFocus(on) {
+    if (isWorkFocus() === on) return;
+    // 进入前必须先显示做题区，否则 fixed 覆盖层盖不住被 work-hidden 隐藏的面板
+    if (on) setWorkPanelHidden(false);
+    // 记录切换前的画布物理尺寸：画布一变，已有笔画存的绝对坐标就不对了
+    // （小窗 600×400 → 全屏 1920×1080，不重映射的话笔迹会全挤到左上角）
+    var prevW = elCanvas.width, prevH = elCanvas.height;
+    document.documentElement.classList.toggle("work-focus", on);
+    if (FOCUS_BTN) {
+      FOCUS_BTN.title = on ? "退出全屏（Esc）" : "全屏专注草稿（按 Esc 退出）";
+      FOCUS_BTN.setAttribute("aria-label", on ? "退出全屏" : "全屏草稿");
+      var icon = FOCUS_BTN.querySelector("use");
+      if (icon) icon.setAttribute("href", on ? "#i-collapse" : "#i-expand");
+      var label = FOCUS_BTN.querySelector(".focus-work-label");
+      if (label) label.textContent = on ? "退出" : "全屏";
+    }
+    // 画布尺寸从「窗口内」变成「整屏」：先重算并重放笔画，再把坐标按比例映射到新尺寸。
+    // 两次调用是为了兜住布局/字体生效的时机差异（尺寸没变时直接 return，不会重复缩放）。
+    function refit() {
+      if (typeof resizeCanvas === "function") resizeCanvas();
+      var nw = elCanvas.width, nh = elCanvas.height;
+      if (prevW < 3 || prevH < 3 || nw < 3 || nh < 3) return;
+      if (nw === prevW && nh === prevH) return;
+      if (!state.scratchStrokes.length) { prevW = nw; prevH = nh; return; }
+      var kx = nw / prevW, ky = nh / prevH;
+      for (var i = 0; i < state.scratchStrokes.length; i++) {
+        var pts = state.scratchStrokes[i].p;
+        for (var j = 0; j < pts.length; j++) {
+          pts[j].x *= kx;
+          pts[j].y *= ky;
+          if (pts[j].w) pts[j].w *= (kx + ky) / 2;
+        }
+      }
+      prevW = nw;
+      prevH = nh;
+      if (typeof redrawScratch === "function") redrawScratch();
+    }
+    setTimeout(refit, 60);
+    setTimeout(refit, 320);
+  }
+
+  if (FOCUS_BTN) FOCUS_BTN.addEventListener("click", function () { setWorkFocus(!isWorkFocus()); });
+
+  // Esc 退出（输入框里按 Esc 不拦）
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape" || !isWorkFocus()) return;
+    var t = e.target;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+    e.preventDefault();
+    setWorkFocus(false);
+  });
+
   // 题目面板的上下题导航按钮（移动端专用）
   var prevBtnMobile = document.querySelector("#prev-problem-mobile");
   var nextBtnMobile = document.querySelector("#next-problem-mobile");
