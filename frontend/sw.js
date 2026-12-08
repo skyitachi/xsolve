@@ -12,7 +12,8 @@
 // v20：Design System v3（Crisp Studio 极简现代工作台：design-tokens.css + 全站样式重构 + 工程网格草稿纸与墨水三色）
 // v23：草稿全屏专注模式（work-focus 覆盖层 + 全屏图标）+ 草稿导出长边缩到 1600px
 // v28：进出全屏时笔迹改「等比 + 居中」重映射（原来 x/y 各缩各的，字被拉扁 → 识别读错）
-const CACHE = 'xsolve-shell-v28';
+// v29：按钮文案「全屏」→「放大」（桌面端只是铺满窗口，不切系统全屏）
+const CACHE = 'xsolve-shell-v29';
 
 const SHELL = [
   '/',

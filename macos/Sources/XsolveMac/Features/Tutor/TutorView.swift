@@ -10,10 +10,12 @@ struct TutorView: View {
     @AppStorage("xsolve_work_panel_hidden") private var workPanelHidden = false
     // 两栏宽度：自己存（HSplitView 记不住，拖动还会被 idealWidth 覆盖 → 「拖不动」）
     @AppStorage("xsolve_left_panel_width") private var leftWidthStored: Double = 560
-    /// 专注模式：题目铺满整屏当背景层，草稿纸半透明浮在上面（写算式时能看见原题）。
-    /// 草稿层仍铺满整屏 —— 无屏数位板的驱动工作区只能映射到固定矩形，
-    /// 窗口一挪笔尖就错位；铺满整屏后「笔尖 = 屏幕坐标」永久对齐。
+    /// 专注模式：题目留在原位当背景层，上面压一层压暗蒙层，草稿写在蒙层上（写算式时能看见原题）。
+    /// 草稿层铺满**整个窗口**（不进系统全屏）—— 无屏数位板的驱动工作区只能映射到固定矩形，
+    /// 窗口最大化后「笔尖 = 窗口内坐标」就够对齐，不必切独立空间。
     @State private var workFocus = false
+    /// 本次专注是不是我们替用户把窗口放大（zoom）的；退出时只还原自己动过的，不抢用户的窗口状态
+    @State private var zoomedByFocus = false
 
     private var minLeft: CGFloat { workPanelHidden ? 300 : 360 }
     private var defaultLeft: CGFloat { workPanelHidden ? 420 : 560 }
@@ -76,28 +78,28 @@ struct TutorView: View {
     }
 
     var body: some View {
-        Group {
-            if workFocus {
-                // 专注模式 = 截图工具的「标注层」：底下仍是原来的两栏窗口（题目 + AI 对话），
-                // 只是把草稿抽走，换成一整层可写的压暗蒙层盖在上面（窗口本身已全屏）。
-                // 关键：底层绝不能同时渲染 WorkPanel —— 两个 ScratchCanvasView 会互相覆盖
-                // model.canvasSize，笔迹随即错位（项目踩过的坑）。
-                ZStack(alignment: .top) {
-                    panes(includeWorkPanel: false)
+        // 专注模式 = 截图工具的「标注层」：底下仍是原来的两栏窗口（题目 + AI 对话），
+        // 只是把草稿抽走，换成一整层可写的压暗蒙层盖在上面（侧栏收起后铺满整窗）。
+        //
+        // ⚠️ 必须写成「一份 panes + 条件蒙层」，不能 if/else 各写一份 panes：
+        //    if/else 的两个分支在 SwiftUI 里是两个视图身份，进专注时整个 detail 会被
+        //    重建 —— 对话内容在 TutorState 里不会丢，但 composer 未发送的输入会没。
+        // ⚠️ 底层绝不能同时渲染 WorkPanel —— 两个 ScratchCanvasView 会互相覆盖
+        //    model.canvasSize，笔迹随即错位（项目踩过的坑），所以用 includeWorkPanel 抽走。
+        ZStack(alignment: .top) {
+            panes(includeWorkPanel: !workFocus)
 
-                    WorkPanel(state: state,
-                              // 走 exitWorkFocus 而不是直接改 workFocus：
-                              // 退出必须先把全屏坐标的笔迹搬回基准坐标（见 exitWorkFocus）
-                              onHide: { exitWorkFocus() },
-                              onExitFocus: { exitWorkFocus() },
-                              translucentPaper: true)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-                .background(Color.canvasBG)
-            } else {
-                panes(includeWorkPanel: true)
+            if workFocus {
+                WorkPanel(state: state,
+                          // 走 exitWorkFocus 而不是直接改 workFocus：
+                          // 退出必须先把整窗坐标的笔迹搬回基准坐标（见 exitWorkFocus）
+                          onHide: { exitWorkFocus() },
+                          onExitFocus: { exitWorkFocus() },
+                          translucentPaper: true)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .background(Color.canvasBG)
         // 截图后 Cmd+V 直接进（与 Web 端 paste 处理一致）
         .imagePaste(state: state)
         .toolbar { toolbarContent }
@@ -106,10 +108,15 @@ struct TutorView: View {
         // 蒙层只在 detail 里，盖不到它们 —— 外层要靠这个标把侧栏收起。
         // 用 onChange 而不是写在 enter/exit 里：专注态的改动点有多处（工具坞退出、Esc、收起）。
         .onChange(of: workFocus) { model.workFocusActive = $0 }
+        // 反向同步：AppModel 是专注态的单一来源。目前只有探针会从外部置位，
+        // 但它必须走真的 enter/exit（放大窗口 + 笔迹重映射），否则探针验的就不是真路径。
+        .onChange(of: model.workFocusActive) { v in
+            if v != workFocus { v ? enterWorkFocus() : exitWorkFocus() }
+        }
         // 切页/关窗时 TutorView 会被销毁，必须把标复位，否则再回来侧栏直接消失
         .onDisappear {
-            model.workFocusActive = false
-            // 页被销毁时若还在专注里，笔迹仍是全屏坐标 —— 收回来，免得再进页面时错位
+            if workFocus { exitWorkFocus() } else { model.workFocusActive = false }
+            // 页被销毁时若还在专注里，笔迹仍是整窗坐标 —— 收回来，免得再进页面时错位
             state.scratch.endFocusTransition()
         }
         .onAppear {
@@ -119,23 +126,27 @@ struct TutorView: View {
         }
     }
 
-    /// 进入专注模式：窗口进系统全屏（铺满整块屏幕，驱动映射才对齐）；已在全屏则不重复切。
+    /// 进入专注模式：草稿区铺满**整个窗口**（侧栏收起 + 工具栏隐藏），不切系统全屏。
+    ///
+    /// 之前是 `toggleFullScreen`，代价太大：会切到独立空间、菜单栏消失、切回要动画，
+    /// 且用户要的是「草稿区尽量大」而不是「独占一块屏幕」。改成把窗口 zoom 到最大
+    /// （等于点绿点「缩放」），草稿区照样铺满整窗，随时能拖回两栏。
     private func enterWorkFocus() {
-        // 先把已有笔迹标成「待随画布尺寸重映射」：画布下一秒会从窗口内一块变成整屏，
+        // 先把已有笔迹标成「待随画布尺寸重映射」：画布下一秒会从窗口内一块变成整窗，
         // 不搬的话笔迹留在原地（新画布外），退出后导出更是只能剩左上角一块。
         state.scratch.beginFocusTransition()
         workFocus = true
-        if let w = NSApp.keyWindow, !w.styleMask.contains(.fullScreen) {
-            w.toggleFullScreen(nil)
-        }
+        zoomedByFocus = WorkFocusWindow.zoomIn()
     }
 
-    /// 退出专注模式：不强制退出系统全屏（用户可能本来就想全屏用），只恢复左右两栏布局。
+    /// 退出专注模式：恢复左右两栏；进入时替用户放大的窗口收回去（只还原自己动过的）。
     private func exitWorkFocus() {
         // 先把笔迹按「进入专注时的正向映射」的精确逆搬回基准坐标，再让画布缩回去 ——
-        // 顺序反了的话，画布已经变小、坐标还是整屏的，笔迹会跑到画布外（屏幕上消失）。
+        // 顺序反了的话，画布已经变小、坐标还是整窗的，笔迹会跑到画布外（屏幕上消失）。
         state.scratch.endFocusTransition()
         workFocus = false
+        WorkFocusWindow.zoomOut(ifWeZoomed: zoomedByFocus)
+        zoomedByFocus = false
     }
 
     @ToolbarContentBuilder
@@ -539,12 +550,12 @@ struct WorkPanel: View {
             .help("上传纸面解答过程让 AI 检查")
 
             Button(action: onEnterFocus) {
-                Label("全屏", systemImage: "arrow.up.left.and.arrow.down.right")
+                Label("放大", systemImage: "arrow.up.left.and.arrow.down.right")
                     .labelStyle(WorkPanelActionLabelStyle(compact: compact))
             }
             .buttonStyle(.studioSecondaryCompact)
             .fixedSize()
-            .help("全屏专注草稿（进入后窗口会全屏，按 Esc 退出）")
+            .help("放大草稿区（窗口最大化、侧栏收起，按 Esc 恢复）")
 
             Button(action: onHide) {
                 Label("收起", systemImage: "chevron.down")

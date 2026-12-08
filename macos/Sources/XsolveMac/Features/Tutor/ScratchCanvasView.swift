@@ -227,7 +227,7 @@ struct ScratchFloatingDock: View {
             }
 
             // 专注模式下草稿标题栏整条隐藏，这里是除 Esc 之外的唯一退出入口，
-            // 所以放在 Dock 最右侧、用与「退出全屏」一致的图标，不与识别草稿抢视觉
+            // 所以放在 Dock 最右侧、用与「放大」按钮一致的图标，不与识别草稿抢视觉
             if let onExitFocus {
                 dockDivider
                 dockButton(

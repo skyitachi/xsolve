@@ -68,16 +68,24 @@ enum AutoProbe {
                 w.level = .floating
             }
 
-            // `--focus`：只翻专注标（不切系统全屏），用来验证真窗口里侧栏收起 + 工具栏隐藏。
+            // `--focus`：翻专注标 + 把窗口放大到最大（**不进系统全屏**），
+            // 用来验证真窗口里侧栏收起 + 工具栏隐藏 + 菜单栏还在。
             // 探针自建 NSWindow 时 SwiftUI 的 toolbar 挂不上去（win.toolbar 恒 nil），
             // 只有走真场景才有工具栏可验。
             if args.contains("--focus") {
                 try? await Task.sleep(nanoseconds: 800_000_000)
+                // 与 TutorView.enterWorkFocus 走同一条路径
+                let didZoom = WorkFocusWindow.zoomIn()
                 m.workFocusActive = true
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
                 for w in NSApp.windows where w.isVisible {
                     let t = w.toolbar.map { "visible=\($0.isVisible) items=\($0.items.count)" } ?? "nil"
-                    log("focus on → win「\(w.title)」toolbar=\(t)")
+                    let fs = w.styleMask.contains(.fullScreen)
+                    log("focus on → win「\(w.title)」toolbar=\(t) zoomed=\(w.isZoomed)"
+                        + " fullScreen=\(fs) frame=\(w.frame) zoomedByUs=\(didZoom)")
+                }
+                if let s = NSScreen.main {
+                    log("screen frame=\(s.frame) visibleFrame=\(s.visibleFrame)")
                 }
             }
         }

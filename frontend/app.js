@@ -314,12 +314,12 @@ function initApp() {
     // 退出：先把笔迹按精确逆搬回基准坐标，再让画布缩回去（顺序反了笔迹会跑到画布外）
     if (!on) applyInverseFocusMap();
     if (FOCUS_BTN) {
-      FOCUS_BTN.title = on ? "退出全屏（Esc）" : "全屏专注草稿（按 Esc 退出）";
-      FOCUS_BTN.setAttribute("aria-label", on ? "退出全屏" : "全屏草稿");
+      FOCUS_BTN.title = on ? "退出放大（Esc）" : "放大草稿区（铺满窗口，按 Esc 恢复）";
+      FOCUS_BTN.setAttribute("aria-label", on ? "退出放大" : "放大草稿区");
       var icon = FOCUS_BTN.querySelector("use");
       if (icon) icon.setAttribute("href", on ? "#i-collapse" : "#i-expand");
       var label = FOCUS_BTN.querySelector(".focus-work-label");
-      if (label) label.textContent = on ? "退出" : "全屏";
+      if (label) label.textContent = on ? "退出" : "放大";
     }
     // 画布尺寸从「窗口内」变成「整屏」：先重算并重放笔画，再把坐标按比例映射到新尺寸。
     // 两次调用是为了兜住布局/字体生效的时机差异（尺寸没变时直接 return，不会重复缩放）。

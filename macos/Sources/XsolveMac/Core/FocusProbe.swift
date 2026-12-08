@@ -140,6 +140,43 @@ enum FocusProbe {
             if canCheckToolbar { check("退出后工具栏恢复", toolbarVisible()) }
             capture(host, "step2-restored")
 
+            // ---- 草稿区「最大化」而不是系统全屏 ----
+            // 用户要求「放大草稿区做到最大化就行，不需要全屏」：窗口 zoom 到最大即可，
+            // styleMask 里不能出现 .fullScreen（那会切独立空间、菜单栏消失、切回要动画）。
+            // ⚠️ 探针主窗口挂着固定 frame 的 SwiftUI 根视图，尺寸被约束死（setFrame 会被弹回），
+            //    量不出「放大」；这里另起一个空的小窗口专测窗口操作这一层。
+            let zoomWin = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 620, height: 420),
+                                   styleMask: [.titled, .closable, .resizable],
+                                   backing: .buffered, defer: false)
+            zoomWin.title = "zoom-probe"
+            zoomWin.contentView = NSView()
+            zoomWin.makeKeyAndOrderFront(nil)
+            spin(0.4)
+            let smallFrame = zoomWin.frame
+            check("窗口不是系统全屏", !zoomWin.styleMask.contains(.fullScreen),
+                  "styleMask=\(zoomWin.styleMask.rawValue)")
+            let didZoom = WorkFocusWindow.zoomIn(zoomWin)
+            spin(0.6)
+            log("放大后：zoomed=\(zoomWin.isZoomed) styleMask=\(zoomWin.styleMask.rawValue)"
+                + " frame=\(zoomWin.frame)（原 \(smallFrame)）")
+            check("进入专注时窗口被放大", didZoom && zoomWin.isZoomed)
+            check("放大后仍不是系统全屏", !zoomWin.styleMask.contains(.fullScreen))
+            check("放大后窗口确实变大",
+                  zoomWin.frame.width > smallFrame.width + 1 || zoomWin.frame.height > smallFrame.height + 1,
+                  "\(smallFrame.size) → \(zoomWin.frame.size)")
+            check("已在放大态时不重复 zoom（否则会缩回去）", WorkFocusWindow.zoomIn(zoomWin) == false)
+            WorkFocusWindow.zoomOut(ifWeZoomed: didZoom, zoomWin)
+            spin(0.6)
+            check("退出专注后窗口还原",
+                  abs(zoomWin.frame.width - smallFrame.width) < 2
+                  && abs(zoomWin.frame.height - smallFrame.height) < 2,
+                  "\(zoomWin.frame.size) 应为 \(smallFrame.size)")
+            // 收尾：key 还给主窗口，别影响后面的用例
+            zoomWin.orderOut(nil)
+            win.makeKeyAndOrderFront(nil)
+            spin(0.3)
+            capture(host, "step3-zoomed-back")
+
             // ---- 用户本来就把侧栏收起：退出专注不该强行展开 ----
             if let item = splitVC?.splitViewItems.first {
                 item.isCollapsed = true
