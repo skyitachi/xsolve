@@ -261,6 +261,12 @@
             <svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-scan"/></svg>识别草稿
           </button>
 
+          <!-- 全屏时草稿标题栏整条隐藏，这里是触屏设备唯一的退出入口（桌面也可按 Esc） -->
+          <span class="dock-sep focus-exit-sep" aria-hidden="true"></span>
+          <button class="tool focus-exit-tool" id="exit-focus-work" type="button" title="退出全屏，回到题目与 AI 对话（Esc）" aria-label="退出全屏">
+            <svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-collapse"/></svg><span>退出</span>
+          </button>
+
           <label class="tool mobile-only-tool" title="拍下你写在纸上的做题过程或答案，让 AI 检查">
             <svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-camera"/></svg>拍解答
             <input id="upload-answer-camera" type="file" accept="image/*" capture="environment" hidden />

@@ -491,6 +491,7 @@ struct WorkPanel: View {
     }
 
     /// 标题行右侧动作（compact = 纯图标，供 320pt 窄栏降级）
+    /// 只用于普通模式：专注模式下整条标题栏都不渲染（见 body）
     private func headerActions(compact: Bool) -> some View {
         HStack(spacing: 6) {
             Menu {
@@ -522,83 +523,76 @@ struct WorkPanel: View {
             )
             .help("上传纸面解答过程让 AI 检查")
 
-            if let onExitFocus {
-                Button(action: onExitFocus) {
-                    Label("退出全屏", systemImage: "arrow.down.right.and.arrow.up.left")
-                        .labelStyle(WorkPanelActionLabelStyle(compact: compact))
-                }
-                .buttonStyle(.studioSecondaryCompact)
-                .fixedSize()
-                .help("退出专注模式，回到题目与 AI 对话（Esc）")
-            } else {
-                Button(action: onEnterFocus) {
-                    Label("全屏", systemImage: "arrow.up.left.and.arrow.down.right")
-                        .labelStyle(WorkPanelActionLabelStyle(compact: compact))
-                }
-                .buttonStyle(.studioSecondaryCompact)
-                .fixedSize()
-                .help("全屏专注草稿（进入后窗口会全屏，按 Esc 退出）")
+            Button(action: onEnterFocus) {
+                Label("全屏", systemImage: "arrow.up.left.and.arrow.down.right")
+                    .labelStyle(WorkPanelActionLabelStyle(compact: compact))
             }
+            .buttonStyle(.studioSecondaryCompact)
+            .fixedSize()
+            .help("全屏专注草稿（进入后窗口会全屏，按 Esc 退出）")
 
-            if onExitFocus == nil {
-                Button(action: onHide) {
-                    Label("收起", systemImage: "chevron.down")
-                        .labelStyle(WorkPanelActionLabelStyle(compact: compact))
-                }
-                .buttonStyle(.studioSecondaryCompact)
-                .fixedSize()
-                .help("收起草稿与作答区，题目与 AI 对话保留")
+            Button(action: onHide) {
+                Label("收起", systemImage: "chevron.down")
+                    .labelStyle(WorkPanelActionLabelStyle(compact: compact))
             }
+            .buttonStyle(.studioSecondaryCompact)
+            .fixedSize()
+            .help("收起草稿与作答区，题目与 AI 对话保留")
         }
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            // 标题行：右置「拍解答」菜单、全屏/退出全屏与「收起」按钮，消除中间多余的工具栏层级
-            // 320pt 窄栏放不下三个带字按钮 → ViewThatFits 自动退化为纯图标（不许裁右边界）
-            PanelHeader(title: "草稿与作答", icon: "pencil.and.outline") {
-                ViewThatFits(in: .horizontal) {
-                    headerActions(compact: false)
-                    headerActions(compact: true)
+            // 专注模式（onExitFocus != nil）：草稿标题栏与最终答案行整条收起，
+            // 屏幕上只剩草稿纸 + 底部悬浮 Dock（退出靠 Dock 的「退出」按钮与 Esc）。
+            // 普通模式结构完全不变：标题行 + 答案条 + 画布。
+            if onExitFocus == nil {
+                // 标题行：右置「拍解答」菜单、全屏与「收起」按钮，消除中间多余的工具栏层级
+                // 320pt 窄栏放不下三个带字按钮 → ViewThatFits 自动退化为纯图标（不许裁右边界）
+                PanelHeader(title: "草稿与作答", icon: "pencil.and.outline") {
+                    ViewThatFits(in: .horizontal) {
+                        headerActions(compact: false)
+                        headerActions(compact: true)
+                    }
                 }
-            }
 
-            // 整合式答案输入条（对齐 Web 端 .answer-row，320pt 窄栏无右裁切）
-            HStack(spacing: 8) {
-                Text("答案")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.textSecondary)
+                // 整合式答案输入条（对齐 Web 端 .answer-row，320pt 窄栏无右裁切）
+                HStack(spacing: 8) {
+                    Text("答案")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color.textSecondary)
+                        .fixedSize()
+
+                    TextField("在这里输入最终答案…", text: $state.answerDraft)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 13))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color.surfaceSubtle)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .stroke(Color.hairlineStrong, lineWidth: 1)
+                        )
+                        .onSubmit { Task { await submitCurrentAnswer() } }
+
+                    Button {
+                        Task { await submitCurrentAnswer() }
+                    } label: {
+                        Label("提交", systemImage: "checkmark")
+                    }
+                    .buttonStyle(.primaryInkCompact)
                     .fixedSize()
-
-                TextField("在这里输入最终答案…", text: $state.answerDraft)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 13))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color.surfaceSubtle)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .stroke(Color.hairlineStrong, lineWidth: 1)
-                    )
-                    .onSubmit { Task { await submitCurrentAnswer() } }
-
-                Button {
-                    Task { await submitCurrentAnswer() }
-                } label: {
-                    Label("提交", systemImage: "checkmark")
+                    .disabled(state.answerDraft.trimmingCharacters(in: .whitespaces).isEmpty || state.turnInFlight)
                 }
-                .buttonStyle(.primaryInkCompact)
-                .fixedSize()
-                .disabled(state.answerDraft.trimmingCharacters(in: .whitespaces).isEmpty || state.turnInFlight)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
-            .background(Color.surface)
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(Color.hairline).frame(height: 1)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .background(Color.surface)
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(Color.hairline).frame(height: 1)
+                }
             }
 
             // 上传预览（解答图确认后发给 AI）
@@ -611,8 +605,14 @@ struct WorkPanel: View {
 
             // 工程网格草稿板 + 悬浮深色工具 Dock
             // 专注模式下纸面与网格半透明，笔迹仍画在不透明墨迹层上
+            // 专注模式下点「识别草稿」先退出全屏：识别结果与 AI 讲解都在题目/对话区，
+            // 留在全屏里只会看到纸背，等于识别完什么都没发生（与 Web 端行为一致）
             ScratchCanvasView(model: state.scratch,
-                              onRecognize: { Task { await state.recognizeScratch() } },
+                              onRecognize: {
+                                  onExitFocus?()
+                                  Task { await state.recognizeScratch() }
+                              },
+                              onExitFocus: onExitFocus,
                               translucentPaper: translucentPaper)
         }
         // 整块做题区都能接图，默认按「解答」处理

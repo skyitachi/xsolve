@@ -321,6 +321,20 @@ function initApp() {
 
   if (FOCUS_BTN) FOCUS_BTN.addEventListener("click", function () { setWorkFocus(!isWorkFocus()); });
 
+  // 工具坞里的「退出」：全屏时标题栏整条隐藏，触屏设备没有 Esc，必须留这个入口
+  var EXIT_FOCUS_BTN = document.querySelector("#exit-focus-work");
+  if (EXIT_FOCUS_BTN) EXIT_FOCUS_BTN.addEventListener("click", function () { setWorkFocus(false); });
+
+  // 全屏下点「识别草稿」先退出全屏：识别结果和 AI 讲解都在右侧对话区，
+  // 留在全屏里只会看见纸背，等于识别完什么都没发生。capture 阶段先跑，
+  // 后面 scratch.js 自己的 bubble 处理照旧发请求，不用两边改。
+  var RECOGNIZE_BTN = document.querySelector("#recognize-scratch");
+  if (RECOGNIZE_BTN) {
+    RECOGNIZE_BTN.addEventListener("click", function () {
+      if (isWorkFocus()) setWorkFocus(false);
+    }, true);
+  }
+
   // 全屏时草稿层盖住题目层，滚轮会被画布吃掉 → 手动转发给题目滚动区。
   // 不转发的话长题目在全屏里根本滚不动（只能退出全屏去看后半段）。
   var scratchStageEl = document.querySelector(".scratch-stage");

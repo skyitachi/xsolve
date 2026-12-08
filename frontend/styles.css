@@ -310,20 +310,33 @@ html.work-focus .panel-problem {
 /* 背景层自己的标题栏与来源按钮让位：全屏只留题目正文 */
 html.work-focus .panel-problem .panel-title,
 html.work-focus .panel-problem .problem-subbar { display: none !important; }
-/* 草稿层头部（标题栏 44px + 答案行 58px = 102px）是不透明的，题目内容从它下面开始 */
-html.work-focus .panel-problem .problem-body-scroll { padding-top: 106px; }
+/* 全屏只留草稿纸 + 底部工具坞：草稿自己的标题栏（拍解答/全屏/收起）与最终答案行整条隐藏。
+   退出全屏改由工具坞里的「退出」按钮和 Esc 承担（触屏设备没有 Esc，所以必须留按钮）。 */
+html.work-focus .panel-work .panel-title,
+html.work-focus .panel-work .work-answer { display: none !important; }
+/* 头部不再占位，题目从接近顶部开始（留 18px 呼吸感，不贴边）；
+   底部留出让工具坞浮起的高度，免得最后一行被永久压住 */
+html.work-focus .panel-problem .problem-body-scroll { padding-top: 18px; padding-bottom: 96px; }
 html.work-focus .panel-problem .problem-content { max-width: 920px; margin: 0 auto; }
-/* 标题栏 / 答案行保持不透明（按钮与输入框必须读得清） */
-html.work-focus .panel-work .panel-title { background: var(--surface); }
 
 html.work-focus .panel-ai,
 html.work-focus .mobile-tabbar,
 html.work-focus .panel-resizer { display: none !important; }
 html.work-focus .layout { padding: 0; height: 100dvh; }
-/* 全屏时隐藏「收起」，只留退出 */
-html.work-focus .panel-collapse-btn { display: none !important; }
+/* 全屏时「收起」已随标题栏一起隐藏，这里不用再处理 */
 /* 全屏工具坞放宽，按钮不再挤 */
 html.work-focus .work-tools { max-width: calc(100% - 40px); bottom: 20px; }
+/* 工具坞里的「退出全屏」只在全屏出现：标题栏没了，这是触屏设备唯一的退出入口。
+   特异性要压过 .work-tools .tool（含移动端媒体查询里的那条），否则会被改回 inline-flex。 */
+.work-tools .tool.focus-exit-tool,
+.work-tools .dock-sep.focus-exit-sep { display: none; }
+html.work-focus .work-tools .tool.focus-exit-tool { display: inline-flex; }
+html.work-focus .work-tools .dock-sep.focus-exit-sep { display: block; }
+html.work-focus .work-tools .tool.focus-exit-tool {
+  color: var(--accent);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
 /* 半透明纸面：题目文字透过纸背隐约可见，笔迹画在纸上层所以不受影响。
    color-mix 不支持的旧内核会退回上面的不透明 --paper（等于没有透明效果，功能不坏）。 */
 html.work-focus .scratch-stage {
@@ -334,9 +347,14 @@ html.work-focus .scratch-stage {
 }
 /* 全屏时左上角提示语会让位：否则和透过来的题目文字挤在一起读不清 */
 html.work-focus .scratch-watermark { display: none; }
-/* 窄屏：工具坞是流内横滑条（多占约 56px），题目避让要同步加高，否则开头几行被工具条压住 */
+/* 窄屏：工具坞是「顶部单行横滑条」（约 47px）而不是底部悬浮胶囊，
+   所以题目要让开的是顶部；底部给 16px 就够（下面没有 Dock 了）。
+   同时把「退出」提到横滑条第一位：触屏设备没有 Esc，它必须一眼可见，
+   否则要横滑到最右才能退出全屏。 */
 @media (max-width: 768px) {
-  html.work-focus .panel-problem .problem-body-scroll { padding-top: 168px; }
+  html.work-focus .panel-problem .problem-body-scroll { padding-top: 56px; padding-bottom: 16px; }
+  html.work-focus .work-tools .tool.focus-exit-tool { order: -1; margin-right: 2px; }
+  html.work-focus .work-tools .dock-sep.focus-exit-sep { display: none; }
 }
 /* 专注按钮：常态低调，hover 用强调色提示「这是全屏开关」 */
 .focus-work-btn:hover {

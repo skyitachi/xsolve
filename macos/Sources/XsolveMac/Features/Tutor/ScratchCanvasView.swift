@@ -7,6 +7,9 @@ struct ScratchCanvasView: View {
     @ObservedObject var model: ScratchModel
     /// 识别草稿回调（传入则在悬浮 Dock 右侧显示钴蓝「识别草稿」按钮）
     var onRecognize: (() -> Void)? = nil
+    /// 退出专注模式回调（非 nil 时 Dock 末尾显示「退出」：标题栏已在专注模式下整条隐藏，
+    /// 这是除 Esc 之外的唯一退出入口）
+    var onExitFocus: (() -> Void)? = nil
     var showDock: Bool = true
     /// 专注模式：纸面与网格半透明，透出下面的题目背景层（墨迹层不受影响，仍不透明）
     var translucentPaper: Bool = false
@@ -58,8 +61,10 @@ struct ScratchCanvasView: View {
                         model: model,
                         // 撤销/清空带上文字后 Dock 更宽（约 440pt），所以紧凑阈值
                         // 从 400 提到 480：否则 400…440 这段会「不是紧凑态但放不下」。
-                        compact: geo.size.width < 480,
-                        onRecognize: onRecognize
+                        // 专注模式多一个「退出」约 60pt，再抬到 560，免得挤出画布边缘。
+                        compact: geo.size.width < (onExitFocus == nil ? 480 : 560),
+                        onRecognize: onRecognize,
+                        onExitFocus: onExitFocus
                     )
                     .padding(.bottom, 12)
                     .padding(.horizontal, 12)
@@ -128,6 +133,8 @@ struct ScratchFloatingDock: View {
     @ObservedObject var model: ScratchModel
     var compact: Bool = false
     var onRecognize: (() -> Void)? = nil
+    /// 退出专注模式（非 nil 时末尾多一个「退出」按钮）
+    var onExitFocus: (() -> Void)? = nil
 
     var body: some View {
         let dotSize: CGFloat = compact ? 13 : 15
@@ -215,6 +222,19 @@ struct ScratchFloatingDock: View {
                 .buttonStyle(.plain)
                 .fixedSize()
                 .help("识别草稿板上的手写内容，让 AI 检查步骤")
+            }
+
+            // 专注模式下草稿标题栏整条隐藏，这里是除 Esc 之外的唯一退出入口，
+            // 所以放在 Dock 最右侧、用与「退出全屏」一致的图标，不与识别草稿抢视觉
+            if let onExitFocus {
+                dockDivider
+                dockButton(
+                    title: compact ? nil : "退出",
+                    icon: "arrow.down.right.and.arrow.up.left",
+                    active: false,
+                    help: "退出专注模式，回到题目与 AI 对话（Esc）",
+                    action: onExitFocus
+                )
             }
         }
         .padding(.horizontal, compact ? 7 : 9)
