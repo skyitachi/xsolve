@@ -100,6 +100,12 @@ struct TutorView: View {
         .imagePaste(state: state)
         .toolbar { toolbarContent }
         .tutorSheets(state)
+        // 专注状态同步到 AppModel：侧栏与窗口工具栏由外层 NavigationSplitView 管，
+        // 蒙层只在 detail 里，盖不到它们 —— 外层要靠这个标把侧栏收起。
+        // 用 onChange 而不是写在 enter/exit 里：专注态的改动点有多处（工具坞退出、Esc、收起）。
+        .onChange(of: workFocus) { model.workFocusActive = $0 }
+        // 切页/关窗时 TutorView 会被销毁，必须把标复位，否则再回来侧栏直接消失
+        .onDisappear { model.workFocusActive = false }
         .onAppear {
             guard !bootstrapped else { return }
             bootstrapped = true

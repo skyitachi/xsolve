@@ -16,6 +16,10 @@ final class AppModel: ObservableObject {
     @Published var deepLink: (problemId: String, review: Bool)?
     /// 侧栏选中页面
     @Published var page: Page = .tutor
+    /// 草稿全屏专注模式是否开启（由 TutorView 维护）。
+    /// 侧栏与窗口工具栏归 NavigationSplitView 管，detail 里的蒙层盖不到它们，
+    /// 所以靠这个标让外层把侧栏收起 + 工具栏隐藏，蒙层才真的铺满整窗。
+    @Published var workFocusActive = false
 
     enum Page: String, CaseIterable, Identifiable {
         case tutor = "做题"
@@ -158,6 +162,8 @@ struct XsolveApp: App {
         // 输入框探针：占位符与光标同基线 + Enter 发送 / Ctrl+Enter 换行
         // 侧栏拉动探针：真拖动 NavigationSplitView 分隔条并逐帧存图
         if BarProbe.active { BarProbe.runAndExit() }
+        // 专注模式侧栏收起探针：真窗口里切 workFocusActive，量侧栏宽度与工具栏可见性
+        if FocusProbe.active { FocusProbe.runAndExit() }
 
         if ComposerProbe.active { ComposerProbe.runAndExit() }
         // 题目原图尺寸探针：限高 220、小图不放大（扫蓝色位图包围盒）
@@ -240,6 +246,10 @@ struct RootView: View {
 struct MainTabView: View {
     @EnvironmentObject var model: AppModel
     @State private var showAccount = false
+    /// 侧栏显隐。专注模式下强制 `.detailOnly`（蒙层要独占整窗），
+    /// 退出时恢复「进入前」的状态 —— 用户本来就把侧栏收起的话不该被强行展开。
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    @State private var visibilityBeforeFocus: NavigationSplitViewVisibility = .all
 
     private var visiblePages: [AppModel.Page] {
         AppModel.Page.allCases.filter { p in
@@ -250,7 +260,7 @@ struct MainTabView: View {
     }
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columnVisibility) {
             // ⚠️ 侧栏内容自绘，不用系统 List(.sidebar)：
             // macOS 27 上拖动分隔条会把系统侧栏 List 切进「紧凑呈现」——行首图标和
             // 分组标题被整体藏掉、选中高亮贴死左缘，松手也不恢复（用户截图即此状态）。
@@ -361,6 +371,19 @@ struct MainTabView: View {
         }
         .navigationSplitViewStyle(.balanced)
         .navigationTitle(model.page.rawValue)
+        // 专注模式进/出：侧栏收起/恢复 + 工具栏隐藏。
+        // 工具栏也必须收：系统在侧栏收起时会往工具栏塞一个「显示侧栏」按钮，
+        // 全屏蒙层里点它又把侧栏拉回来，笔尖映射立刻错位。隐藏工具栏后
+        // 蒙层从窗口顶边画到底边，就是截图工具那种整屏观感。
+        .onChange(of: model.workFocusActive) { active in
+            if active {
+                visibilityBeforeFocus = columnVisibility
+                columnVisibility = .detailOnly
+            } else {
+                columnVisibility = visibilityBeforeFocus
+            }
+        }
+        .toolbar(model.workFocusActive ? .hidden : .visible, for: .windowToolbar)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 if model.user?.is_guest == true { GuestBadge() }
