@@ -109,7 +109,9 @@ enum FocusProbe {
             let rep0 = capture(host, "step0-baseline")
             let darkBaseline = rep0.map(rightHalfDarkRatio) ?? -1
             let composerBefore = firstTextView(host).map(ObjectIdentifier.init)
-            log("基线 composer NSTextView = \(composerBefore.map(String.init(describing:)) ?? "未找到")")
+            let chatW0 = textViewWidth(host)
+            log("基线 composer NSTextView = \(composerBefore.map(String.init(describing:)) ?? "未找到")"
+                + " 宽=\(chatW0.map { String(format: "%.1f", $0) } ?? "-")")
 
             // ---- 进入专注 ----
             m.workFocusActive = true
@@ -119,11 +121,17 @@ enum FocusProbe {
                 + " 收起=\(c1) 工具栏=\(toolbarInfo())")
             check("专注时侧栏收起", c1)
             if canCheckToolbar { check("专注时工具栏隐藏", !toolbarVisible()) }
-            let darkFocus = capture(host, "step1-focus").map(rightHalfDarkRatio) ?? -1
-            log("右半深色像素占比：基线 \(String(format: "%.4f", darkBaseline)) → 专注 \(String(format: "%.4f", darkFocus))")
-            check("基线右栏有内容（对照有效）", darkBaseline > 0.004)
-            check("专注时右栏没有文字", darkFocus >= 0 && darkFocus < 0.004,
-                  String(format: "占比 %.4f（基线 %.4f）", darkFocus, darkBaseline))
+            capture(host, "step1-focus")
+            // 右栏折叠 → 题目吃满整宽。用 composer（右栏底部输入框）在宿主坐标下的宽度判断：
+            // 它塌成 0 才说明右栏真的不占布局（只看 opacity 看不出来）。
+            let chatW1 = textViewWidth(host)
+            log("专注时 composer 宽度 = \(chatW1.map { String(format: "%.1f", $0) } ?? "-")"
+                + "（基线 \(chatW0.map { String(format: "%.1f", $0) } ?? "-")，右半深色占比 \(String(format: "%.4f", darkBaseline)) → 略）")
+            if let w1 = chatW1 {
+                check("专注时右栏塌陷（题目吃满整宽）", w1 < 5, String(format: "宽 %.1f", w1))
+            } else {
+                log("·（拿不到 NSTextView，跳过右栏塌陷用例）")
+            }
 
             // ---- 视图身份：收起侧栏不能把 detail 重建，否则草稿笔迹和对话会没 ----
             // 用 chat composer 的底层 NSTextView 当探针：SwiftUI 若重建 TutorView，
@@ -143,6 +151,10 @@ enum FocusProbe {
                 + " 收起=\(c2) 工具栏=\(toolbarInfo())")
             check("退出后侧栏恢复", !c2)
             if canCheckToolbar { check("退出后工具栏恢复", toolbarVisible()) }
+            let chatW2 = textViewWidth(host)
+            if let w2 = chatW2 {
+                check("退出后右栏恢复宽度（对话能正常看）", w2 > 200, String(format: "宽 %.1f", w2))
+            }
             capture(host, "step2-restored")
 
             // ---- 草稿区「最大化」而不是系统全屏 ----
@@ -210,6 +222,12 @@ enum FocusProbe {
         if let sv = v as? NSSplitView { out.append(sv) }
         for s in v.subviews { out += findAllSplitViews(s) }
         return out
+    }
+
+    /// composer 输入框在宿主坐标下的宽度：专注时右栏折叠为 0，这里应随之塌成 0
+    private static func textViewWidth(_ host: NSView) -> CGFloat? {
+        guard let tv = firstTextView(host) else { return nil }
+        return tv.convert(tv.bounds, to: host).width
     }
 
     /// 找 chat composer 底层的 NSTextView（视图身份探针：用它判断 detail 是否被重建）

@@ -302,7 +302,12 @@ html.work-focus .panel-work {
 /* 原窗口跟着蒙层变大：铺满视口、消掉外留白与卡片圆角。
    高度必须是「视口 − 顶栏」：layout 的起点在顶栏下方，用 100dvh 会向下溢出 52px，
    题目卡片底部（来源按钮条）被裁掉一半。 */
-html.work-focus .layout { padding: 0; height: calc(100dvh - var(--header-h)); }
+html.work-focus .layout {
+  padding: 0;
+  height: calc(100dvh - var(--header-h));
+  /* 单列：AI 助教移除后题目吃满整宽（原来固定三列，题目只占左半边） */
+  grid-template-columns: 1fr;
+}
 /* 草稿区被抽成蒙层后 grid 的第三行空出来，让题目整列铺满（否则题目只占上半屏） */
 html.work-focus .panel-problem {
   grid-row: 1 / span 3;
@@ -311,10 +316,10 @@ html.work-focus .panel-problem {
 }
 html.work-focus .mobile-tabbar,
 html.work-focus .panel-resizer { display: none !important; }
-/* 放大草稿区时 AI 助教整块隐藏：蒙层底下只留题目。
-   用 visibility 而不是 display —— 保留列宽，题目位置与尺寸都不跳，
-   笔迹映射（按画布尺寸等比搬运）也就不会因此再变一次。 */
-html.work-focus .panel-ai { visibility: hidden; }
+/* 放大草稿区时 AI 助教整块移除：蒙层底下只留题目，且题目吃满整宽。
+   这里用 display 而不是 visibility —— 要的正是「不占位」（grid 已改成单列），
+   对话记录存在 JS state 里，重新显示不会丢。 */
+html.work-focus .panel-ai { display: none !important; }
 /* 全屏只留可写蒙层 + 底部工具坞：草稿自己的标题栏（拍解答/全屏/收起）与最终答案行整条隐藏。
    退出全屏改由工具坞里的「退出」按钮和 Esc 承担（触屏设备没有 Esc，所以必须留按钮）。 */
 html.work-focus .panel-work .panel-title,

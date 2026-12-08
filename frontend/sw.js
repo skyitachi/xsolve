@@ -14,7 +14,8 @@
 // v28：进出全屏时笔迹改「等比 + 居中」重映射（原来 x/y 各缩各的，字被拉扁 → 识别读错）
 // v29：按钮文案「全屏」→「放大」（桌面端只是铺满窗口，不切系统全屏）
 // v30：放大草稿区时隐藏 AI 助教（蒙层底下只留题目）
-const CACHE = 'xsolve-shell-v30';
+// v31：放大时题目吃满整宽（单列 grid + 助教 display:none）
+const CACHE = 'xsolve-shell-v31';
 
 const SHELL = [
   '/',

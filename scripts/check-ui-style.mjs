@@ -228,19 +228,27 @@ const PROBE = `(async () => {
     try { return [...s.cssRules].some(r => r.cssText && r.cssText.includes('::-webkit-scrollbar-thumb')); }
     catch { return false; }
   });
-  // 放大草稿区时 AI 助教必须隐藏（蒙层底下只留题目），退出后恢复
+  // 放大草稿区时 AI 助教必须让位（题目吃满整宽），退出后恢复
   out.aiBefore = null; out.aiFocus = null; out.aiAfter = null;
+  out.problemW = 0; out.viewW = 0;
   {
-    const ai = document.querySelector('.panel-ai');
+    const aiShown = () => {
+      const el = document.querySelector('.panel-ai');
+      if (!el) return null;
+      const s = cs(el);
+      return s.display !== 'none' && s.visibility !== 'hidden';
+    };
     const focusBtn = document.querySelector('#btn-focus-work');
-    if (ai && focusBtn) {
-      out.aiBefore = cs(ai).visibility;
+    if (aiShown() !== null && focusBtn) {
+      out.aiBefore = aiShown();
       focusBtn.click();
       await sleep(450);
-      out.aiFocus = cs(ai).visibility;
+      out.aiFocus = aiShown();
+      out.problemW = Math.round(document.querySelector('.panel-problem').getBoundingClientRect().width);
+      out.viewW = window.innerWidth;
       focusBtn.click();
       await sleep(450);
-      out.aiAfter = cs(ai).visibility;
+      out.aiAfter = aiShown();
     }
   }
   return out;
@@ -384,7 +392,8 @@ try {
   check('顶栏改为毛玻璃中性底色（不再大面积渐变）', o.topbarGradient === false, `gradient=${o.topbarGradient}`);
   check(`顶栏高度 = ${wantHeader}（布局计算一致）`, o.topbarHeight === wantHeader, o.topbarHeight);
   if (o.aiFocus !== null) {
-    check('放大草稿区时 AI 助教隐藏（蒙层底下只留题目）', o.aiFocus === 'hidden', `visibility=${o.aiFocus}`);
+    check('放大草稿区时 AI 助教让位（display:none，不占布局）', o.aiFocus === false, `shown=${o.aiFocus}`);
+    check('蒙层下题目吃满整宽', Math.abs(o.problemW - o.viewW) <= 2, `${o.problemW} / 视口 ${o.viewW}`);
     check('退出放大后 AI 助教恢复可见', o.aiAfter === o.aiBefore, `${o.aiBefore} → ${o.aiAfter}`);
   }
   if (o.isMobile) {

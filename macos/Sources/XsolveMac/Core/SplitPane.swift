@@ -22,6 +22,10 @@ struct SplitPane<Left: View, Right: View>: View {
     var minRight: CGFloat
     /// 双击分隔条复位到这个宽度
     var defaultWidth: CGFloat
+    /// 右栏折叠（专注/放大草稿区时用）：右栏宽度压到 0、分隔条不占位，左栏吃满整宽。
+    /// ⚠️ 用「0 宽 + clipped」而不是 `if` 抽走右栏：抽走会重建 ChatPanel
+    /// （对话滚动位置复位、也给切专注平添一次结构变化）。
+    var collapseRight: Bool = false
 
     @ViewBuilder var left: () -> Left
     @ViewBuilder var right: () -> Right
@@ -31,9 +35,15 @@ struct SplitPane<Left: View, Right: View>: View {
 
     var body: some View {
         GeometryReader { geo in
+            // 折叠右栏时左栏 = 整宽，分隔条与右栏都不占空间
+            let handleW: CGFloat = collapseRight ? 0 : handleWidth
             // 每次布局按当前可用宽度收紧一次：窗口缩小时左栏不会把右栏挤没
-            let maxLeft: CGFloat = max(minLeft, geo.size.width - minRight - handleWidth)
-            let w: CGFloat = min(max(leftWidth, minLeft), maxLeft)
+            let maxLeft: CGFloat = collapseRight
+                ? geo.size.width
+                : max(minLeft, geo.size.width - minRight - handleW)
+            let w: CGFloat = collapseRight
+                ? geo.size.width
+                : min(max(leftWidth, minLeft), maxLeft)
 
             HStack(spacing: 0) {
                 left()
@@ -44,10 +54,12 @@ struct SplitPane<Left: View, Right: View>: View {
                             maxWidth: maxLeft,
                             commit: { newWidth in leftWidth = newWidth },
                             reset: { leftWidth = min(max(defaultWidth, minLeft), maxLeft) })
-                    .frame(width: handleWidth)
+                    .frame(width: handleW)
+                    .opacity(collapseRight ? 0 : 1)
 
                 right()
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: collapseRight ? 0 : .infinity)
+                    .clipped()
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }

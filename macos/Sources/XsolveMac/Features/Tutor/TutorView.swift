@@ -28,14 +28,15 @@ struct TutorView: View {
     }
 
     /// 原窗口布局：左 = 题目卡片（+ 草稿作答卡片），右 = AI 助教卡片。
-    /// 专注模式下把草稿抽走（`includeWorkPanel: false`）并隐藏助教（`hideTutor`），
-    /// 剩下的题目原样留在蒙层底下当背景。
+    /// 专注模式下把草稿抽走（`includeWorkPanel: false`）、右栏折叠（`hideTutor`），
+    /// 蒙层底下就只剩铺满整宽的题目。
     private func panes(includeWorkPanel: Bool, hideTutor: Bool = false) -> some View {
         // 恒定左右两栏：左 = 题目卡片（+ 可收起的草稿作答卡片），右 = AI 助教卡片
         SplitPane(leftWidth: leftWidth,
                   minLeft: minLeft,
                   minRight: 380,
-                  defaultWidth: defaultLeft) {
+                  defaultWidth: defaultLeft,
+                  collapseRight: hideTutor) {
             VStack(spacing: 10) {
                 ProblemPanel(state: state, workPanelHidden: $workPanelHidden)
                     .background(Color.surface)
@@ -60,6 +61,8 @@ struct TutorView: View {
                 }
             }
             .padding(.leading, 10)
+            // 右栏折叠后题目吃满整宽，右边补上与左边对称的留白（否则卡片贴窗口边）
+            .padding(.trailing, hideTutor ? 10 : 0)
             .padding(.vertical, 10)
         } right: {
             ChatPanel(state: state)
