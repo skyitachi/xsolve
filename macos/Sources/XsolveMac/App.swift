@@ -164,6 +164,8 @@ struct XsolveApp: App {
         if BarProbe.active { BarProbe.runAndExit() }
         // 专注模式侧栏收起探针：真窗口里切 workFocusActive，量侧栏宽度与工具栏可见性
         if FocusProbe.active { FocusProbe.runAndExit() }
+        // 草稿笔迹重映射探针：进出专注时等比缩放、往返可逆、导出不被裁
+        if ScaleProbe.active { ScaleProbe.runAndExit() }
 
         if ComposerProbe.active { ComposerProbe.runAndExit() }
         // 题目原图尺寸探针：限高 220、小图不放大（扫蓝色位图包围盒）

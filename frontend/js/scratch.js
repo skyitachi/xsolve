@@ -493,10 +493,16 @@ function exportScratchImage() {
     if (ex - bx > 8 && ey - by > 8) { sx = bx; sy = by; sw = ex - bx; sh = ey - by; }
   }
 
-  // ② 等比缩到长边 1600：全屏画布可能是 3840×2160（整屏 × dpr），原尺寸 JPEG
+  // ② 等比缩放到长边 1600：全屏画布可能是 3840×2160（整屏 × dpr），原尺寸 JPEG
   //    动辄几 MB，白烧 vision token；长边 1600 足够看清手写细节。
+  //    ⚠️ 小字草稿要**放大**，不能只缩不放：只写了两三个小字时包围盒可能才 200pt 宽，
+  //    按 1:1 导出后长边只有几百像素，模型降采样后字糊成一团 —— 这也是「识别错」的来源之一。
+  //    上限放大 3 倍（与原生端 exportImage 的 1.5×scale 同量级），免得一个小点糊成大团。
   const MAX_EDGE = 1600;
-  const scale = Math.min(1, MAX_EDGE / Math.max(sw, sh));
+  const MIN_EDGE = 900;
+  const long = Math.max(sw, sh);
+  const scale = long > MAX_EDGE ? MAX_EDGE / long
+              : (long < MIN_EDGE ? Math.min(MIN_EDGE / long, 3) : 1);
   const outW = Math.max(2, Math.round(sw * scale));
   const outH = Math.max(2, Math.round(sh * scale));
 

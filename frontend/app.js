@@ -278,6 +278,30 @@ function initApp() {
     return document.documentElement.classList.contains("work-focus");
   }
 
+  // 专注模式的**累积正向映射**（基准坐标 → 当前坐标，CSS 像素单位）。
+  // ⚠️ 为什么不「退出时按当时尺寸重算一次等比」：等比 + 居中是**不可逆**映射
+  //    （纵横比一变就有留白，回程只能按短边缩），反复进出全屏内容会越来越小、越偏。
+  //    这里记住正向变换，退出时套它的**精确逆**，来回多少次都回到原位。
+  // ⚠️ 也不能 x/y 各缩各的：草稿区和整屏纵横比不同，非等比会把字拉扁/抽长，
+  //    视觉模型看到变形字直接读成别的（0→O、9→6 这类误读都是这么来的）。
+  var focusMap = null;
+
+  /// 用累积映射的精确逆把笔迹搬回基准坐标（退出全屏时调，必须在画布缩小之前）
+  function applyInverseFocusMap() {
+    if (!focusMap) return;
+    var m = focusMap;
+    focusMap = null;
+    if (!(m.k > 0.01)) return;
+    for (var i = 0; i < state.scratchStrokes.length; i++) {
+      var pts = state.scratchStrokes[i].p;
+      for (var j = 0; j < pts.length; j++) {
+        pts[j].x = (pts[j].x - m.dx) / m.k;
+        pts[j].y = (pts[j].y - m.dy) / m.k;
+        if (pts[j].w) pts[j].w /= m.k;
+      }
+    }
+  }
+
   function setWorkFocus(on) {
     if (isWorkFocus() === on) return;
     // 进入前必须先显示做题区，否则 fixed 覆盖层盖不住被 work-hidden 隐藏的面板
@@ -285,7 +309,10 @@ function initApp() {
     // 记录切换前的画布物理尺寸：画布一变，已有笔画存的绝对坐标就不对了
     // （小窗 600×400 → 全屏 1920×1080，不重映射的话笔迹会全挤到左上角）
     var prevW = elCanvas.width, prevH = elCanvas.height;
+    if (on && !focusMap) focusMap = { k: 1, dx: 0, dy: 0 };
     document.documentElement.classList.toggle("work-focus", on);
+    // 退出：先把笔迹按精确逆搬回基准坐标，再让画布缩回去（顺序反了笔迹会跑到画布外）
+    if (!on) applyInverseFocusMap();
     if (FOCUS_BTN) {
       FOCUS_BTN.title = on ? "退出全屏（Esc）" : "全屏专注草稿（按 Esc 退出）";
       FOCUS_BTN.setAttribute("aria-label", on ? "退出全屏" : "全屏草稿");
@@ -301,14 +328,25 @@ function initApp() {
       var nw = elCanvas.width, nh = elCanvas.height;
       if (prevW < 3 || prevH < 3 || nw < 3 || nh < 3) return;
       if (nw === prevW && nh === prevH) return;
-      if (!state.scratchStrokes.length) { prevW = nw; prevH = nh; return; }
-      var kx = nw / prevW, ky = nh / prevH;
+      // 只有专注期间（focusMap 存在）才搬笔迹；退出时的缩小只是画布回到原尺寸
+      if (!focusMap) { prevW = nw; prevH = nh; return; }
+      // 笔画坐标是 CSS 像素、画布是物理像素：比例用物理尺寸算（无量纲），
+      // 偏移量除以 dpr 换回 CSS 像素再加到坐标上。
+      var dpr = window.devicePixelRatio || 1;
+      var k = Math.min(nw / prevW, nh / prevH);
+      var ox = ((nw - prevW * k) / 2) / dpr;
+      var oy = ((nh - prevH * k) / 2) / dpr;
+      // ⚠️ 累积映射必须**无条件**复合（哪怕此刻还没有笔迹）：先进全屏再写字时，
+      //    canvasSize 那一步已经过去了，映射没记下来，退出时的逆变换就是 k=1，
+      //    全屏坐标的笔迹会留在缩小的画布外面。
+      var m0 = focusMap;
+      focusMap = { k: m0.k * k, dx: m0.dx * k + ox, dy: m0.dy * k + oy };
       for (var i = 0; i < state.scratchStrokes.length; i++) {
         var pts = state.scratchStrokes[i].p;
         for (var j = 0; j < pts.length; j++) {
-          pts[j].x *= kx;
-          pts[j].y *= ky;
-          if (pts[j].w) pts[j].w *= (kx + ky) / 2;
+          pts[j].x = pts[j].x * k + ox;
+          pts[j].y = pts[j].y * k + oy;
+          if (pts[j].w) pts[j].w *= k;
         }
       }
       prevW = nw;

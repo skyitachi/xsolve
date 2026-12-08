@@ -86,7 +86,9 @@ struct TutorView: View {
                     panes(includeWorkPanel: false)
 
                     WorkPanel(state: state,
-                              onHide: { workFocus = false },
+                              // 走 exitWorkFocus 而不是直接改 workFocus：
+                              // 退出必须先把全屏坐标的笔迹搬回基准坐标（见 exitWorkFocus）
+                              onHide: { exitWorkFocus() },
                               onExitFocus: { exitWorkFocus() },
                               translucentPaper: true)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -105,7 +107,11 @@ struct TutorView: View {
         // 用 onChange 而不是写在 enter/exit 里：专注态的改动点有多处（工具坞退出、Esc、收起）。
         .onChange(of: workFocus) { model.workFocusActive = $0 }
         // 切页/关窗时 TutorView 会被销毁，必须把标复位，否则再回来侧栏直接消失
-        .onDisappear { model.workFocusActive = false }
+        .onDisappear {
+            model.workFocusActive = false
+            // 页被销毁时若还在专注里，笔迹仍是全屏坐标 —— 收回来，免得再进页面时错位
+            state.scratch.endFocusTransition()
+        }
         .onAppear {
             guard !bootstrapped else { return }
             bootstrapped = true
@@ -115,6 +121,9 @@ struct TutorView: View {
 
     /// 进入专注模式：窗口进系统全屏（铺满整块屏幕，驱动映射才对齐）；已在全屏则不重复切。
     private func enterWorkFocus() {
+        // 先把已有笔迹标成「待随画布尺寸重映射」：画布下一秒会从窗口内一块变成整屏，
+        // 不搬的话笔迹留在原地（新画布外），退出后导出更是只能剩左上角一块。
+        state.scratch.beginFocusTransition()
         workFocus = true
         if let w = NSApp.keyWindow, !w.styleMask.contains(.fullScreen) {
             w.toggleFullScreen(nil)
@@ -123,6 +132,9 @@ struct TutorView: View {
 
     /// 退出专注模式：不强制退出系统全屏（用户可能本来就想全屏用），只恢复左右两栏布局。
     private func exitWorkFocus() {
+        // 先把笔迹按「进入专注时的正向映射」的精确逆搬回基准坐标，再让画布缩回去 ——
+        // 顺序反了的话，画布已经变小、坐标还是整屏的，笔迹会跑到画布外（屏幕上消失）。
+        state.scratch.endFocusTransition()
         workFocus = false
     }
 
@@ -612,8 +624,13 @@ struct WorkPanel: View {
             // 留在全屏里只会看到纸背，等于识别完什么都没发生（与 Web 端行为一致）
             ScratchCanvasView(model: state.scratch,
                               onRecognize: {
+                                  // ⚠️ 顺序不能反：先在**当前（全屏）坐标系**下把图导出来，再退出全屏。
+                                  // 反过来（先退出）画布会缩回原做题区，而导出是在 Task 里稍后跑的，
+                                  // 拿到的是缩小后的画布 —— 整屏坐标的笔迹被 region ∩ canvas 裁掉大半，
+                                  // AI 只看到左上角一小块，表现就是「识别错了」。
+                                  let shot = state.scratch.exportImage()
                                   onExitFocus?()
-                                  Task { await state.recognizeScratch() }
+                                  Task { await state.recognizeScratch(prefetchedImage: shot) }
                               },
                               onExitFocus: onExitFocus,
                               translucentPaper: translucentPaper)

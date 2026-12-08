@@ -756,17 +756,23 @@ final class TutorState: ObservableObject {
 
     // MARK: 草稿同步（scratch.js syncScratchToServer）
 
+    /// 识别前在「原画布坐标系」下预导出的草稿图。退出全屏后画布会缩小，
+    /// 那时再导出的图会把整屏笔迹裁掉大半 —— 所以识别流程先取图、把图带进来。
+    private var prefetchedScratchImage: String?
+
     /// 返回 false = 有笔画但没能完整送到服务端（此时 AI 看不到草稿，
     /// 却会回一句「草稿板是空的」，用户只会觉得「识别坏了」—— 必须报出来）
     @discardableResult
     func syncScratchToServer() async -> Bool {
         guard let sid = sessionId else { return false }
         let count = scratch.strokes.count
+        let prefetched = prefetchedScratchImage
+        prefetchedScratchImage = nil
         var ok = true
         do { _ = try await api.requestOK("POST", "api/session/\(sid)/scratch", body: ["strokes": count]) }
         catch { ok = false }
         if count > 0 {
-            guard let dataURL = scratch.exportImage() else { return false }
+            guard let dataURL = prefetched ?? scratch.exportImage() else { return false }
             do {
                 _ = try await api.requestOK("POST", "api/session/\(sid)/scratch-image", body: [
                     "image": AnyEncodable(dataURL), "strokes": AnyEncodable(count),
@@ -784,7 +790,7 @@ final class TutorState: ObservableObject {
 
     // MARK: 识别草稿按钮
 
-    func recognizeScratch() async {
+    func recognizeScratch(prefetchedImage: String? = nil) async {
         guard !turnInFlight else {
             systemMsg("⏳ AI正在处理中，请稍候...")
             return
@@ -793,6 +799,8 @@ final class TutorState: ObservableObject {
             systemMsg("📝 草稿板是空的，先在草稿区写点东西再识别吧。")
             return
         }
+        // 专注模式传的是「退出全屏前」导出的图；普通模式为 nil，同步导出即可
+        prefetchedScratchImage = prefetchedImage
         userMsg("👁️ 请看看我草稿上写了什么")
         await runTurn("请调用 recognize_scratch 工具识别我草稿板上的手写内容，告诉我我在草稿上写了什么算式和答案，帮我检查演算过程是否正确。如果发现错误，请用提问的方式引导我自己发现，不要直接告诉我正确答案。")
     }
@@ -1299,7 +1307,74 @@ final class ScratchModel: ObservableObject {
     }
 
     /// 画布逻辑尺寸（由视图回填；导出用）
-    var canvasSize: CGSize?
+    ///
+    /// 进出专注模式时画布会从「窗口内一块」变成「整屏」再变回来。笔迹存的是画布点坐标，
+    /// 不跟着搬一次的话：屏幕上笔迹留在原地（跑到新画布外看不见），导出时再被
+    /// `region ∩ canvas` 裁掉大半 —— AI 只看到左上角一小块，表现就是「识别错了」。
+    var canvasSize: CGSize? {
+        didSet {
+            // 只有在专注模式里（focusMap != nil）才搬。普通模式拖窗口 / 拖分隔条不动笔迹 ——
+            // 那是改窗口，不是改草稿纸，缩放用户已经写好的内容会很怪。
+            guard focusMap != nil, let old = oldValue, let new = canvasSize,
+                  old != new,
+                  old.width > 2, old.height > 2, new.width > 2, new.height > 2 else { return }
+            applyFocusStep(from: old, to: new)
+        }
+    }
+
+    /// 专注模式的累积正向映射：把「进入专注前的画布坐标」映射到「当前画布坐标」。
+    ///
+    /// ⚠️ 为什么不「退出时按当时尺寸再算一次等比」：等比 + 居中是**不可逆**映射
+    /// （纵横比一变就有留白，回程只能按短边缩），来回几次内容会越来越小、越偏。
+    /// 这里记住正向变换，退出时套它的**精确逆**，进出多少次都回到原位。
+    private var focusMap: (k: CGFloat, dx: CGFloat, dy: CGFloat)?
+
+    /// 进入专注模式前调用：开始记录映射（画布随后会连续变化，每一步都复合进来）。
+    func beginFocusTransition() {
+        // 已经在专注里就别重置，否则丢掉累积映射、退出时还原不回去
+        if focusMap == nil { focusMap = (1, 0, 0) }
+    }
+
+    /// 退出专注模式时调用（在画布缩回之前）：用精确逆变换把笔迹搬回基准坐标。
+    /// 全屏期间新画的笔迹是全屏坐标，同样适用这套逆变换。
+    func endFocusTransition() {
+        guard let m = focusMap else { return }
+        focusMap = nil
+        guard m.k > 0.01, m.k.isFinite else { return }
+        var out = strokes
+        for i in out.indices {
+            for j in out[i].p.indices {
+                out[i].p[j].x = (out[i].p[j].x - m.dx) / m.k
+                out[i].p[j].y = (out[i].p[j].y - m.dy) / m.k
+                if let w = out[i].p[j].w { out[i].p[j].w = w / m.k }
+            }
+        }
+        strokes = out
+    }
+
+    /// 单步 `old → new` 的等比映射（居中留白，不拉伸），并复合进累积映射。
+    /// ⚠️ 必须等比：草稿区和整屏的纵横比不同，x/y 各缩各的会把手写拉扁/抽长，
+    /// 视觉模型遇到变形字直接读成别的（0→O、9→6 这类误读都是这么来的）。
+    private func applyFocusStep(from old: CGSize, to new: CGSize) {
+        let k = min(new.width / old.width, new.height / old.height)
+        guard k.isFinite, k > 0.01 else { return }
+        let dx = (new.width - old.width * k) / 2
+        let dy = (new.height - old.height * k) / 2
+        var out = strokes
+        for i in out.indices {
+            for j in out[i].p.indices {
+                out[i].p[j].x = out[i].p[j].x * k + dx
+                out[i].p[j].y = out[i].p[j].y * k + dy
+                // 笔宽也跟着缩：不缩的话整屏 4pt 的粗笔在缩回小画布后变成大花脸
+                if let w = out[i].p[j].w { out[i].p[j].w = w * k }
+            }
+        }
+        // 整体赋值才会触发 @Published（原地改元素不会）→ Canvas 重画
+        strokes = out
+        if let m = focusMap {
+            focusMap = (m.k * k, m.dx * k + dx, m.dy * k + dy)
+        }
+    }
 }
 
 private extension NSColor {
