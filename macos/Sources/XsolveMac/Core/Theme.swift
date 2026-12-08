@@ -27,6 +27,11 @@ extension Color {
     static let contentBackground = Color(hex: 0xFFFFFF)
     /// 草稿纸工程网格线
     static let paperGrid = Color(hex: 0x94A3B8, alpha: 0.14)
+    /// 全屏专注模式的压暗蒙层（对齐 Web 的 `--veil`）：整屏盖一层半透明暗色，
+    /// 题目透过它变暗但仍清晰，笔迹画在蒙层之上。alpha 就是「题目被压暗多少」
+    static let veil = Color(hex: 0x0F172A, alpha: 0.34)
+    /// 暗蒙层上的网格线：必须用浅色，否则深色网格在暗底上直接消失（对齐 Web `--veil-grid`）
+    static let veilGrid = Color(hex: 0xFFFFFF, alpha: 0.09)
     /// 悬浮草稿工具 Dock 深色毛玻璃底
     static let dockBG = Color(hex: 0x111827, alpha: 0.92)
 

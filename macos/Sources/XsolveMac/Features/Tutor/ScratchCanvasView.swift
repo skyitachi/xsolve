@@ -20,12 +20,12 @@ struct ScratchCanvasView: View {
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
                 // 工程网格草稿纸底层
-                // 专注模式下纸面 0.58、网格 0.55：题目文字透过纸背隐约可见。
-                // 只有这两层变透明，下面的墨迹层与输入层（笔压/橡皮/掌托）完全不动。
-                Color.paperBG.opacity(translucentPaper ? 0.58 : 1)
-                EngineeringGridView()
+                // 专注模式下换成「压暗蒙层」（对齐 Web 的 --veil）：整屏盖一层半透明暗色，
+                // 题目透过它变暗但仍清晰，笔迹画在上层所以对比度不受影响。
+                // 只有这两层变化，下面的墨迹层与输入层（笔压/橡皮/掌托）完全不动。
+                (translucentPaper ? Color.veil : Color.paperBG)
+                EngineeringGridView(gridColor: translucentPaper ? Color.veilGrid : Color.paperGrid)
                     .allowsHitTesting(false)
-                    .opacity(translucentPaper ? 0.55 : 1)
 
                 // 墨迹层（compositingGroup 确保 destinationOut 只擦墨迹不擦底层网格）
                 Canvas { ctx, _ in
@@ -107,6 +107,8 @@ private struct DockFrameKey: PreferenceKey {
 /// 24pt 工程网格底纹（Crisp Studio 标志性草稿纸质感）
 private struct EngineeringGridView: View {
     var spacing: CGFloat = 24
+    /// 网格线颜色：普通模式用深色 paperGrid，专注模式的压暗蒙层上必须换成浅色
+    var gridColor: Color = Color.paperGrid
 
     var body: some View {
         Canvas { ctx, size in
@@ -123,7 +125,7 @@ private struct EngineeringGridView: View {
                 path.addLine(to: CGPoint(x: size.width, y: y))
                 y += spacing
             }
-            ctx.stroke(path, with: .color(Color.paperGrid), lineWidth: 1)
+            ctx.stroke(path, with: .color(gridColor), lineWidth: 1)
         }
     }
 }

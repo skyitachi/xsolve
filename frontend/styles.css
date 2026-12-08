@@ -337,13 +337,13 @@ html.work-focus .work-tools .tool.focus-exit-tool {
   border-color: var(--accent-border);
   background: var(--accent-soft);
 }
-/* 半透明纸面：题目文字透过纸背隐约可见，笔迹画在纸上层所以不受影响。
-   color-mix 不支持的旧内核会退回上面的不透明 --paper（等于没有透明效果，功能不坏）。 */
+/* 压暗蒙层（Snipaste 截图那种观感）：整屏盖一层半透明暗色，题目透过它变暗但仍清晰，
+   笔迹画在蒙层上层所以对比度不受影响。网格线改用浅色，否则深色网格在暗底上消失。 */
 html.work-focus .scratch-stage {
-  background-color: color-mix(in srgb, var(--paper) 58%, transparent);
+  background-color: var(--veil);
   background-image:
-    linear-gradient(to right, color-mix(in srgb, var(--paper-grid) 55%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--paper-grid) 55%, transparent) 1px, transparent 1px);
+    linear-gradient(to right, var(--veil-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--veil-grid) 1px, transparent 1px);
 }
 /* 全屏时左上角提示语会让位：否则和透过来的题目文字挤在一起读不清 */
 html.work-focus .scratch-watermark { display: none; }
