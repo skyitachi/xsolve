@@ -1,0 +1,63 @@
+frontend/student-eval.html
+  s_4179cf297e01c7::t_509441e42f941d 127
+scripts/check-ui-style.mjs
+  s_4179cf297e01c7::t_a5d67c8349fd73 48-50,52,54,57
+frontend/js/problem.js
+  s_4179cf297e01c7::t_4c499dc9ac935f 10-16
+frontend/my-children.html
+  s_4179cf297e01c7::t_f7eca4cf711514 83,98-99,117-118,120,182-185,190-191,315-319
+frontend/student-memory.html
+  s_4179cf297e01c7::t_33dca53d6d6dfa 149-151
+frontend/index.html
+  s_4179cf297e01c7::t_30c99c29fc8582 109,308,393,396-399
+  s_4179cf297e01c7::t_4c499dc9ac935f 149
+frontend/design-tokens.css
+  s_4179cf297e01c7::t_fbfce4bb680712 101-140
+frontend/eval.html
+  s_4179cf297e01c7::t_509441e42f941d 174
+backend/app.js
+  s_4179cf297e01c7::t_cbc9a4c84cfb0a 114,191-192,196-202,205-214,277-281,284-287,290-292,295-300,303-305
+backend/permissions.js
+  s_4179cf297e01c7::t_24ab46581b3115 1-9,12-118
+  s_4179cf297e01c7::t_04f48101bb0258 10-11
+backend/controllers/authController.js
+  s_4179cf297e01c7::t_db77825e302b3e 33,109,158,187
+frontend/accounts.html
+  s_4179cf297e01c7::t_509441e42f941d 77
+frontend/prompts.html
+  s_4179cf297e01c7::t_509441e42f941d 233
+backend/middleware/auth.js
+  s_4179cf297e01c7::t_d1e2317ddf2c91 3-4
+  s_4179cf297e01c7::t_56dcde1b595e1b 8,75-76,93-104
+frontend/settings.html
+  s_4179cf297e01c7::t_509441e42f941d 90
+scripts/check-mobile.mjs
+  s_4179cf297e01c7::t_a5d67c8349fd73 57-59,61,63,66
+backend/controllers/adminController.js
+  s_4179cf297e01c7::t_d1e2317ddf2c91 2
+frontend/sw.js
+  s_4179cf297e01c7::t_c14a88f313e592 19-20
+frontend/js/auth.js
+  s_4179cf297e01c7::t_7586ac5f5e3ab0 112-115,165-166
+  s_4179cf297e01c7::t_1d2bc36013a54d 84-111,116-138,161,171-174,176,227-228,233,357,377,379-381,383-390,415-418
+  s_4179cf297e01c7::t_f0abfaf3776d98 382
+  s_4179cf297e01c7::t_ea3bdca0241c26 361
+  s_4179cf297e01c7::t_c1fac2b4896d26 4
+  s_4179cf297e01c7::t_52d199be195c78 167-168,431-432
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "08a0254e714b5bcd5710ded93c04f2c76e82adbe",
+  "prompts": {},
+  "sessions": {
+    "s_4179cf297e01c7": {
+      "agent_id": {
+        "tool": "deepseekharness",
+        "id": "session-9e2b507f-cbb0-4df6-8cf5-07493654223f",
+        "model": "deepseek-flash"
+      },
+      "human_author": "yaosp <yaosp@trip.com>"
+    }
+  }
+}
