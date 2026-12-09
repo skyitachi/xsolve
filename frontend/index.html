@@ -35,6 +35,10 @@
       if (localStorage.getItem('xsolve_work_panel_hidden') === '1') {
         document.documentElement.classList.add('work-hidden');
       }
+      // 工具调用卡片默认隐藏，只有主动打开过才在首屏就带上显示类
+      if (localStorage.getItem('xsolve_show_tool_calls') === '1') {
+        document.documentElement.classList.add('show-tool-calls');
+      }
     } catch {}
   </script>
 </head>
@@ -374,6 +378,16 @@
       <h3>工作台设置与导航</h3>
       <p>AI 助教由本地 Claude Code (claude-agent-sdk) 驱动，每次对话都会保留独立的学习上下文。</p>
       <p>认证沿用本地 <code>claude</code> 登录态或环境变量 <code>ANTHROPIC_API_KEY</code>。</p>
+      <label class="setting-row" for="toggle-tool-calls">
+        <span class="setting-info">
+          <span class="setting-label">显示 AI 工具调用过程</span>
+          <span class="setting-hint">默认隐藏。开启后聊天里会展示每一步工具名称、参数与返回结果，仅建议排查问题时打开。</span>
+        </span>
+        <span class="switch">
+          <input type="checkbox" id="toggle-tool-calls" role="switch" aria-label="显示 AI 工具调用过程" />
+          <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+        </span>
+      </label>
       <button type="button" id="install-app-mobile" class="dialog-install" hidden>安装到主屏</button>
       <nav class="dialog-admin-nav">
         <a class="topbar-parent" href="/my-children.html" hidden>我的孩子</a>

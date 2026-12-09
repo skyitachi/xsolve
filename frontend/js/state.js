@@ -20,6 +20,43 @@ function saveHistory() {
   localStorage.setItem("practice_history", JSON.stringify(state.history));
 }
 
+// ========== 聊天界面偏好 ==========
+// 工具调用卡片默认隐藏：学生/家长只需要看到 AI 的回答，
+// 工具名、入参、返回结果属于调试信息，想看时在「设置」里手动打开。
+var SHOW_TOOL_CALLS_KEY = "xsolve_show_tool_calls";
+// 隐私模式下 localStorage 不可写时，用内存值保证本次会话内开关仍然可用
+var _showToolCallsMemory = null;
+
+function showToolCallsEnabled() {
+  if (_showToolCallsMemory !== null) return _showToolCallsMemory;
+  try {
+    return localStorage.getItem(SHOW_TOOL_CALLS_KEY) === "1";
+  } catch (e) {
+    return false;
+  }
+}
+
+function applyChatPreferences() {
+  document.documentElement.classList.toggle(
+    "show-tool-calls",
+    showToolCallsEnabled(),
+  );
+}
+
+function setShowToolCallsEnabled(on) {
+  _showToolCallsMemory = !!on;
+  try {
+    localStorage.setItem(SHOW_TOOL_CALLS_KEY, on ? "1" : "0");
+  } catch (e) {
+    /* 隐私模式下 localStorage 不可写：仅本次会话生效，刷新后回默认隐藏 */
+  }
+  applyChatPreferences();
+}
+
+// 首屏兜底：index.html 的 <head> 里也会提前加类，避免刷新时闪一下；
+// 这里再同步一次，保证 localStorage 被外部改动后状态也一致。
+applyChatPreferences();
+
 // ========== 按「账号 + 角色」持久化 session ID ==========
 // 每个账号的每个角色（student/parent）独立维护一个 sessionId，
 // 避免同一浏览器切换账号时串会话。

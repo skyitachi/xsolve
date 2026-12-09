@@ -382,4 +382,20 @@ elManualInputText.addEventListener("keydown", (e) => {
 
 // ========== 设置弹窗 ==========
 var elSettingsDialog = $("#settings-dialog");
-$("#settings-btn").addEventListener("click", () => elSettingsDialog.showModal());
+var elToggleToolCalls = $("#toggle-tool-calls");
+
+function syncToolCallsToggle() {
+  if (elToggleToolCalls) elToggleToolCalls.checked = showToolCallsEnabled();
+}
+
+if (elToggleToolCalls) {
+  syncToolCallsToggle();
+  elToggleToolCalls.addEventListener("change", () => {
+    setShowToolCallsEnabled(elToggleToolCalls.checked);
+  });
+}
+
+$("#settings-btn").addEventListener("click", () => {
+  syncToolCallsToggle();
+  elSettingsDialog.showModal();
+});

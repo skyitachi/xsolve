@@ -166,11 +166,18 @@ var AiStatus = {
   },
   toolStart(name) {
     this.activeTools++;
-    this.tick(`调用工具 ${name} …`, "tool");
+    // 工具调用卡片隐藏时，状态栏也不暴露内部工具名，只说「正在处理」
+    if (showToolCallsEnabled()) this.tick(`调用工具 ${name} …`, "tool");
+    else this.tick("AI 正在处理…", "thinking");
   },
   toolEnd() {
     this.activeTools = Math.max(0, this.activeTools - 1);
-    if (this.activeTools === 0) this.tick("工具完成，继续思考…", "thinking");
+    if (this.activeTools === 0) {
+      this.tick(
+        showToolCallsEnabled() ? "工具完成，继续思考…" : "继续思考…",
+        "thinking",
+      );
+    }
   },
   streaming() {
     this.tick("AI 正在回答…", "streaming");
@@ -716,11 +723,22 @@ function handleUiEvent(ev) {
     // 题库变动（删除/新增），重新拉取并定位
     refreshProblemsAfterChange(ev.current_problem_id, ev.deleted_id);
   } else if (ev.type === "vision_subagent_started") {
-    AiStatus.tick(`视觉子代理识别中（${ev.model || "vision"}）…`, "tool");
+    if (showToolCallsEnabled()) {
+      AiStatus.tick(`视觉子代理识别中（${ev.model || "vision"}）…`, "tool");
+    } else {
+      AiStatus.tick("正在识别图片…", "thinking");
+    }
   } else if (ev.type === "vision_subagent_done") {
-    AiStatus.tick("视觉子代理完成，主代理继续…", "thinking");
+    AiStatus.tick(
+      showToolCallsEnabled() ? "视觉子代理完成，主代理继续…" : "识别完成，AI 继续分析…",
+      "thinking",
+    );
   } else if (ev.type === "scratch_recognition_started") {
-    AiStatus.tick(`正在识别草稿笔迹（${ev.model || "vision"}）…`, "tool");
+    if (showToolCallsEnabled()) {
+      AiStatus.tick(`正在识别草稿笔迹（${ev.model || "vision"}）…`, "tool");
+    } else {
+      AiStatus.tick("正在识别草稿…", "thinking");
+    }
   } else if (ev.type === "scratch_recognition_done") {
     AiStatus.tick("草稿识别完成，AI 分析中…", "thinking");
   } else if (ev.type === "diagram_generated") {

@@ -306,6 +306,12 @@ final class TutorState: ObservableObject {
         problems.indices.contains(idx) ? problems[idx] : nil
     }
 
+    /// 与 Web 端 `xsolve_show_tool_calls` 对齐：工具调用卡片默认隐藏。
+    /// 用 UserDefaults 直接读，ChatPanel 的 @AppStorage 切换后这里立刻生效。
+    private var showToolCalls: Bool {
+        UserDefaults.standard.bool(forKey: "xsolve_show_tool_calls")
+    }
+
     // MARK: 启动
 
     func bootstrap(model: AppModel) async {
@@ -635,7 +641,8 @@ final class TutorState: ObservableObject {
                 if let id = cb?.id { toolCards[id] = card }
                 entries.append(.tool(card))
                 blocks[ev.index ?? -1] = BlockState(kind: "tool_use", textBlock: nil, toolCard: card, toolId: cb?.id ?? "")
-                status.tick("调用工具 \(card.label) …", .tool)
+                status.tick(showToolCalls ? "调用工具 \(card.label) …" : "AI 正在处理…",
+                            showToolCalls ? .tool : .thinking)
             } else if kind == "thinking" {
                 blocks[ev.index ?? -1] = BlockState(kind: "thinking")
                 status.tick("深度思考中…")
@@ -738,11 +745,19 @@ final class TutorState: ObservableObject {
             let del = obj["deleted_id"]?.stringValue
             Task { await refreshProblemsAfterChange(currentId: cur, deletedId: del) }
         case "vision_subagent_started":
-            status.tick("视觉子代理识别中（\(obj["model"]?.stringValue ?? "vision")）…", .tool)
+            if showToolCalls {
+                status.tick("视觉子代理识别中（\(obj["model"]?.stringValue ?? "vision")）…", .tool)
+            } else {
+                status.tick("正在识别图片…")
+            }
         case "vision_subagent_done":
-            status.tick("视觉子代理完成，主代理继续…")
+            status.tick(showToolCalls ? "视觉子代理完成，主代理继续…" : "识别完成，AI 继续分析…")
         case "scratch_recognition_started":
-            status.tick("正在识别草稿笔迹（\(obj["model"]?.stringValue ?? "vision")）…", .tool)
+            if showToolCalls {
+                status.tick("正在识别草稿笔迹（\(obj["model"]?.stringValue ?? "vision")）…", .tool)
+            } else {
+                status.tick("正在识别草稿…")
+            }
         case "scratch_recognition_done":
             status.tick("草稿识别完成，AI 分析中…")
         case "diagram_generated":

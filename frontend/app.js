@@ -418,7 +418,8 @@ function initApp() {
           var added = mutations[i].addedNodes;
           for (var j = 0; j < added.length; j++) {
             var node = added[j];
-            if (node.classList && (node.classList.contains("msg-ai") || node.classList.contains("tool-card"))) {
+            if (node.classList && (node.classList.contains("msg-ai") ||
+                (node.classList.contains("tool-card") && showToolCallsEnabled()))) {
               aiUnreadCount++;
               if (aiBadge) aiBadge.hidden = false;
               break;

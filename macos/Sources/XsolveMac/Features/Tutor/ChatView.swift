@@ -7,6 +7,9 @@ struct ChatPanel: View {
     @EnvironmentObject var model: AppModel
     private var input: Binding<String> { $state.draftInput }
 
+    /// 工具调用卡片默认隐藏；与 Web 端共用同名偏好键的语义（方向相反，这里是布尔）。
+    @AppStorage("xsolve_show_tool_calls") private var showToolCalls = false
+
     private let quickPrompts: [(label: String, icon: String, prompt: String)] = [
         ("给个提示", "lightbulb", "给我一个提示，但不要直接告诉我答案"),
         ("检查草稿", "text.viewfinder", "请检查我刚才写在草稿区的过程"),
@@ -31,6 +34,17 @@ struct ChatPanel: View {
                     }
 
                     AiStatusBadge(status: state.status)
+
+                    Button { showToolCalls.toggle() } label: {
+                        Image(systemName: showToolCalls ? "eye" : "eye.slash")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(showToolCalls ? Color.brand : Color.textSecondary)
+                            .frame(width: 24, height: 24)
+                            .background(Color.surfaceControl, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .help(showToolCalls ? "隐藏工具调用过程" : "显示工具调用过程（默认隐藏）")
+                    .accessibilityLabel(showToolCalls ? "隐藏工具调用过程" : "显示工具调用过程")
 
                     Button { Task { await state.newChatOverride() } } label: {
                         Image(systemName: "plus")
@@ -64,7 +78,10 @@ struct ChatPanel: View {
                             .frame(minHeight: 280)
                     } else {
                         LazyVStack(alignment: .leading, spacing: 14) {
-                            ForEach(state.entries) { entry in
+                            ForEach(state.entries.filter { entry in
+                                if case .tool = entry.kind { return showToolCalls }
+                                return true
+                            }) { entry in
                                 ChatEntryView(entry: entry)
                                     .id(entry.id)
                             }
