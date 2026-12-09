@@ -80,7 +80,7 @@
     }
   </style>
 </head>
-<body>
+<body data-acl-page="family.children.view">
 <div class="container">
   <header>
     <div>
@@ -95,8 +95,8 @@
   </header>
 
   <div class="toolbar">
-    <button class="primary" id="btnInvite">生成邀请码（孩子注册用）</button>
-    <button id="btnBindInput">用绑定码绑定孩子 / 家长</button>
+    <button class="primary" id="btnInvite" data-acl="family.invite">生成邀请码（孩子注册用）</button>
+    <button id="btnBindInput" data-acl="family.bind">用绑定码绑定孩子 / 家长</button>
     <span id="bindBox" hidden style="display:inline-flex;gap:6px;align-items:center;">
       <input type="text" id="bindCode" placeholder="输入绑定码" style="width:150px;text-transform:uppercase;" />
       <button class="primary" id="btnBindSubmit">绑定</button>
@@ -114,10 +114,10 @@
     <div id="sessionsBody"></div>
   </div>
 
-  <h2>我发出的邀请码 / 绑定码 <span class="hint">（失效或被使用的码会自动置灰）</span></h2>
-  <div id="codesWrap" class="code-list"><div class="empty">加载中…</div></div>
+  <h2 data-acl="family.invite">我发出的邀请码 / 绑定码 <span class="hint">（失效或被使用的码会自动置灰）</span></h2>
+  <div id="codesWrap" class="code-list" data-acl="family.invite"><div class="empty">加载中…</div></div>
 
-  <p class="muted" style="margin-top:22px;">
+  <p class="muted" data-acl="family.invite" style="margin-top:22px;">
     说明：一个学生可以被多位家长绑定。先用自己的账号生成<strong>邀请码</strong>让孩子注册，或让另一位家长/学生生成<strong>绑定码</strong>后在此绑定。
     解绑只会解除查看关系，不会删除孩子的账号与学习记录。
   </p>
@@ -179,13 +179,15 @@
         '</div>' +
         '<div class="linked">最后活跃：' + relTime(st.last_active) + ' · 绑定于 ' + fmtTime(c.linked_at) + '</div>' +
         '<div class="actions">' +
-          '<button class="primary" data-act="archive">学习档案</button>' +
-          '<button data-act="sessions">查看对话</button>' +
-          '<button data-act="bindcode">生成绑定码</button>' +
-          '<button class="danger" data-act="unbind">解绑</button>' +
+          '<button class="primary" data-act="archive" data-acl="memory.view">学习档案</button>' +
+          '<button data-act="sessions" data-acl="family.sessions.view">查看对话</button>' +
+          '<button data-act="bindcode" data-acl="family.bind_code">生成绑定码</button>' +
+          '<button class="danger" data-act="unbind" data-acl="family.unbind">解绑</button>' +
         '</div>' +
       '</div>';
     }).join('');
+
+    if (window.XsolveAuth && XsolveAuth.applyAcl) XsolveAuth.applyAcl(wrap);
 
     wrap.querySelectorAll('.card').forEach(function (card) {
       var sid = card.getAttribute('data-id');
@@ -310,6 +312,11 @@
   }
 
   function loadCodes() {
+    // 没有邀请码权限（例如非家长的管理员）不请求，也不展示空错误
+    if (window.XsolveAuth && XsolveAuth.can && !XsolveAuth.can('family.invite')) {
+      document.getElementById('codesWrap').innerHTML = '';
+      return;
+    }
     api('/api/family/invites')
       .then(function (r) { return r.json(); })
       .then(function (d) {

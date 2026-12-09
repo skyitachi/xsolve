@@ -30,6 +30,7 @@ import {
   clearAuthCookie,
 } from '../auth.js';
 import { audit, clientMeta } from '../middleware/auth.js';
+import { withPermissions } from '../permissions.js';
 import {
   ALLOW_SELF_REGISTER_STUDENT,
   INVITE_TTL_DAYS,
@@ -105,7 +106,7 @@ export function register(req, res) {
     const user = getUserById(created.id);
     user.children = [];
     audit(req, 'register', { actor: user, target_type: 'user', target_id: user.id, detail: `role=${role}${parentId ? ' via_invite' : ''}` });
-    res.json({ ok: true, user, linked_parent: !!parentId });
+    res.json({ ok: true, user: withPermissions(user), linked_parent: !!parentId });
   } catch (e) {
     console.error('[auth] register failed:', e);
     res.status(500).json({ error: e.message || '注册失败' });
@@ -154,7 +155,7 @@ export function login(req, res) {
     const user = getUserById(row.id);
     user.children = row.role === 'parent' ? listChildren(row.id) : [];
     audit(req, 'login_success', { actor: user, target_type: 'user', target_id: user.id, detail: user.is_guest ? 'guest' : null });
-    res.json({ ok: true, user });
+    res.json({ ok: true, user: withPermissions(user) });
   } catch (e) {
     console.error('[auth] login failed:', e);
     res.status(500).json({ error: e.message || '登录失败' });
@@ -183,7 +184,7 @@ export function guestLogin(req, res) {
     const user = getUserById(created.id);
     user.children = [];
     audit(req, 'guest_start', { actor: user, target_type: 'user', target_id: user.id, detail: `ttl=${GUEST_TTL_HOURS}h` });
-    res.json({ ok: true, user, guest_expires_at: expiresAt });
+    res.json({ ok: true, user: withPermissions(user), guest_expires_at: expiresAt });
   } catch (e) {
     console.error('[auth] guest login failed:', e);
     res.status(500).json({ error: e.message || '开启试用失败' });

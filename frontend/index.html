@@ -106,7 +106,7 @@
         <svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-brain"/></svg>
         <span>学习档案</span>
       </a>
-      <a class="nav-pill topbar-parent" href="/my-children.html" hidden>
+      <a class="nav-pill" data-acl="family.children.view" href="/my-children.html">
         <svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-users"/></svg>
         <span>我的孩子</span>
       </a>
@@ -146,7 +146,7 @@
             <span id="problem-index" class="step-num tabular">1 / 1</span>
             <button id="next-problem" class="step-btn" title="下一题" aria-label="下一题"><svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-chevron-right"/></svg></button>
           </span>
-          <button id="delete-problem" class="panel-icon-btn danger-hover" title="删除当前题" aria-label="删除当前题">
+          <button id="delete-problem" class="panel-icon-btn danger-hover" title="删除当前题" aria-label="删除当前题" hidden>
             <svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-trash"/></svg>
           </button>
         </div>
@@ -305,7 +305,7 @@
           </span>
         </span>
         <span class="chat-actions-top">
-          <span class="mode-switch">
+          <span class="mode-switch" data-acl="tutor.mode.switch">
             <button id="mode-student" class="mode-btn active" data-mode="student" type="button">学生</button>
             <button id="mode-parent" class="mode-btn" data-mode="parent" type="button">家长</button>
           </span>
@@ -390,13 +390,13 @@
       </label>
       <button type="button" id="install-app-mobile" class="dialog-install" hidden>安装到主屏</button>
       <nav class="dialog-admin-nav">
-        <a class="topbar-parent" href="/my-children.html" hidden>我的孩子</a>
+        <a data-acl="family.children.view" href="/my-children.html">我的孩子</a>
         <a href="/wrong-book.html">错题本</a>
         <a href="/student-memory.html">学习档案</a>
-        <a href="/eval.html">评估面板</a>
-        <a href="/prompts.html">Prompt 管理</a>
-        <a href="/accounts.html">账号管理</a>
-        <a href="/settings.html">模型配置</a>
+        <a data-acl="admin.eval" href="/eval.html">评估面板</a>
+        <a data-acl="admin.prompts" href="/prompts.html">Prompt 管理</a>
+        <a data-acl="admin.accounts" href="/accounts.html">账号管理</a>
+        <a data-acl="admin.settings" href="/settings.html">模型配置</a>
       </nav>
       <menu>
         <button value="ok">完成</button>

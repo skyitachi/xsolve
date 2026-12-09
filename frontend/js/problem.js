@@ -7,6 +7,13 @@ var elProblemTopic = $("#problem-topic");
 function renderProblem() {
   const p = state.problems[state.idx];
   if (!p) return;
+  // 删除按钮按题目级权限显示：预置题只有管理员可删（后端 can_delete 已算好）
+  const delBtn = $("#delete-problem");
+  if (delBtn) {
+    const canDelete = p.can_delete !== false;
+    delBtn.hidden = !canDelete;
+    delBtn.title = canDelete ? "删除当前题" : "预置题目只有管理员可以删除";
+  }
   elProblemIndex.textContent = `${state.idx + 1} / ${state.problems.length}`;
   elProblemTopic.textContent = p.topic;
   elProblemContent.classList.add("md-content");

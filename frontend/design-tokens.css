@@ -98,6 +98,46 @@
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
+/* ---------- ACL：带 data-acl 的按钮/入口默认隐藏，认证通过后由 auth.js 放行 ----------
+   这样未登录、无权限或权限还没解析完时都不会先闪一下不该看到的按钮。
+   data-acl-state="allowed" 由 frontend/js/auth.js 的 applyAcl() 写入。 */
+[data-acl]:not([data-acl-state="allowed"]) { display: none !important; }
+
+/* 页面级权限不足时的兜底提示（applyPageAcl 动态插入） */
+.acl-denied {
+  min-height: 70vh;
+  padding: 48px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  color: var(--text-2);
+}
+.acl-denied h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--text);
+}
+.acl-denied p { margin: 0; font-size: 13px; line-height: 1.7; }
+.acl-denied a {
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.acl-denied a:hover { background: var(--surface-3); text-decoration: none; }
+
 html, body {
   margin: 0;
   padding: 0;

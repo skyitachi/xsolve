@@ -111,7 +111,7 @@ import {
 import {
   requireAuth,
   requireRole,
-  requireAdmin,
+  requirePermission,
   requireParentOf,
   resolveTargetStudent,
 } from './middleware/auth.js';
@@ -188,30 +188,30 @@ export function createApp() {
   app.get('/api/auth/me', requireAuth, me);
   app.post('/api/auth/password', requireAuth, changePassword);
   // 家长专属：邀请码与学生绑定
-  app.post('/api/auth/invite', requireAuth, requireRole('parent'), invite);
-  app.get('/api/auth/invites', requireAuth, requireRole('parent'), invites);
+  app.post('/api/auth/invite', requireAuth, requirePermission('family.invite'), invite);
+  app.get('/api/auth/invites', requireAuth, requirePermission('family.invite'), invites);
   app.get('/api/children', requireAuth, requireRole('parent'), children);
 
   // ========== 家长与孩子（P1）==========
-  app.get('/api/family/children', requireAuth, familyChildren);
-  app.get('/api/family/children/:studentId/sessions', requireAuth, requireParentOf((req) => req.params.studentId), familyChildSessions);
-  app.get('/api/family/bind-codes', requireAuth, listBindCodes);
-  app.post('/api/family/bind-codes', requireAuth, createBindCode);
-  app.post('/api/family/bind', requireAuth, requireRole('parent'), bindByCode);
-  app.delete('/api/family/children/:studentId', requireAuth, requireParentOf((req) => req.params.studentId), unbindChild);
-  app.get('/api/family/invites', requireAuth, requireRole('parent'), myInvites);
+  app.get('/api/family/children', requireAuth, requirePermission('family.children.view'), familyChildren);
+  app.get('/api/family/children/:studentId/sessions', requireAuth, requirePermission('family.sessions.view'), requireParentOf((req) => req.params.studentId), familyChildSessions);
+  app.get('/api/family/bind-codes', requireAuth, requirePermission('family.bind_code'), listBindCodes);
+  app.post('/api/family/bind-codes', requireAuth, requirePermission('family.bind_code'), createBindCode);
+  app.post('/api/family/bind', requireAuth, requirePermission('family.bind'), bindByCode);
+  app.delete('/api/family/children/:studentId', requireAuth, requirePermission('family.unbind'), requireParentOf((req) => req.params.studentId), unbindChild);
+  app.get('/api/family/invites', requireAuth, requirePermission('family.invite'), myInvites);
 
   // ========== 账号管理（P2，管理员）==========
-  app.get('/api/admin/users', requireAuth, requireAdmin, adminListUsers);
-  app.post('/api/admin/users', requireAuth, requireAdmin, adminCreateUser);
-  app.get('/api/admin/users/:id', requireAuth, requireAdmin, adminGetUser);
-  app.patch('/api/admin/users/:id', requireAuth, requireAdmin, adminPatchUser);
-  app.post('/api/admin/users/:id/password', requireAuth, requireAdmin, adminResetPassword);
-  app.post('/api/admin/users/:id/status', requireAuth, requireAdmin, adminSetStatus);
-  app.post('/api/admin/users/:id/admin', requireAuth, requireAdmin, adminSetAdmin);
-  app.delete('/api/admin/users/:id', requireAuth, requireAdmin, adminDeleteUser);
-  app.get('/api/admin/audit', requireAuth, requireAdmin, adminAuditLogs);
-  app.post('/api/admin/guests/purge', requireAuth, requireAdmin, adminPurgeGuests);
+  app.get('/api/admin/users', requireAuth, requirePermission('admin.accounts'), adminListUsers);
+  app.post('/api/admin/users', requireAuth, requirePermission('admin.accounts'), adminCreateUser);
+  app.get('/api/admin/users/:id', requireAuth, requirePermission('admin.accounts'), adminGetUser);
+  app.patch('/api/admin/users/:id', requireAuth, requirePermission('admin.accounts'), adminPatchUser);
+  app.post('/api/admin/users/:id/password', requireAuth, requirePermission('admin.accounts'), adminResetPassword);
+  app.post('/api/admin/users/:id/status', requireAuth, requirePermission('admin.accounts'), adminSetStatus);
+  app.post('/api/admin/users/:id/admin', requireAuth, requirePermission('admin.accounts'), adminSetAdmin);
+  app.delete('/api/admin/users/:id', requireAuth, requirePermission('admin.accounts'), adminDeleteUser);
+  app.get('/api/admin/audit', requireAuth, requirePermission('admin.accounts'), adminAuditLogs);
+  app.post('/api/admin/guests/purge', requireAuth, requirePermission('admin.accounts'), adminPurgeGuests);
 
   // ========== 题目管理（需登录）==========
   app.get('/api/problems', requireAuth, listProblems);
@@ -274,35 +274,35 @@ export function createApp() {
   app.post('/api/session/:id/turn', requireAuth, handleTurn);
 
   // ========== 评估（管理员）==========
-  app.get('/api/eval/dashboard', requireAuth, requireAdmin, evalDashboard);
-  app.get('/api/eval/turns', requireAuth, requireAdmin, evalTurns);
-  app.get('/api/eval/scores/turn/:turnId', requireAuth, requireAdmin, getTurnScores);
-  app.get('/api/eval/scores/session/:sessionId', requireAuth, requireAdmin, getSessionScores);
-  app.post('/api/eval/judge/:turnId', requireAuth, requireAdmin, triggerJudge);
+  app.get('/api/eval/dashboard', requireAuth, requirePermission('admin.eval'), evalDashboard);
+  app.get('/api/eval/turns', requireAuth, requirePermission('admin.eval'), evalTurns);
+  app.get('/api/eval/scores/turn/:turnId', requireAuth, requirePermission('admin.eval'), getTurnScores);
+  app.get('/api/eval/scores/session/:sessionId', requireAuth, requirePermission('admin.eval'), getSessionScores);
+  app.post('/api/eval/judge/:turnId', requireAuth, requirePermission('admin.eval'), triggerJudge);
 
   // session 级评估（管理员）
-  app.get('/api/eval/session/:sessionId/scores', requireAuth, requireAdmin, getSessionEvalScoresHandler);
-  app.post('/api/eval/session/:sessionId/judge', requireAuth, requireAdmin, triggerSessionJudge);
-  app.get('/api/eval/session-summary', requireAuth, requireAdmin, sessionEvalSummary);
-  app.get('/api/eval/sessions', requireAuth, requireAdmin, sessionEvalList);
+  app.get('/api/eval/session/:sessionId/scores', requireAuth, requirePermission('admin.eval'), getSessionEvalScoresHandler);
+  app.post('/api/eval/session/:sessionId/judge', requireAuth, requirePermission('admin.eval'), triggerSessionJudge);
+  app.get('/api/eval/session-summary', requireAuth, requirePermission('admin.eval'), sessionEvalSummary);
+  app.get('/api/eval/sessions', requireAuth, requirePermission('admin.eval'), sessionEvalList);
 
   // 学生评估（管理员）
-  app.get('/api/eval/student/summary', requireAuth, requireAdmin, studentEvalSummary);
-  app.get('/api/eval/student/sessions', requireAuth, requireAdmin, studentEvalList);
-  app.post('/api/eval/student/judge/:sessionId', requireAuth, requireAdmin, triggerStudentEval);
+  app.get('/api/eval/student/summary', requireAuth, requirePermission('admin.student_eval'), studentEvalSummary);
+  app.get('/api/eval/student/sessions', requireAuth, requirePermission('admin.student_eval'), studentEvalList);
+  app.post('/api/eval/student/judge/:sessionId', requireAuth, requirePermission('admin.student_eval'), triggerStudentEval);
 
   // ========== Prompt 版本管理（管理员）==========
-  app.get('/api/prompts', requireAuth, requireAdmin, listPrompts);
-  app.get('/api/prompts/roles/list', requireAuth, requireAdmin, listRoles);
-  app.get('/api/prompts/:id', requireAuth, requireAdmin, getPrompt);
-  app.post('/api/prompts', requireAuth, requireAdmin, createPrompt);
-  app.post('/api/prompts/:id/activate', requireAuth, requireAdmin, activatePrompt);
-  app.delete('/api/prompts/:id', requireAuth, requireAdmin, deletePrompt);
+  app.get('/api/prompts', requireAuth, requirePermission('admin.prompts'), listPrompts);
+  app.get('/api/prompts/roles/list', requireAuth, requirePermission('admin.prompts'), listRoles);
+  app.get('/api/prompts/:id', requireAuth, requirePermission('admin.prompts'), getPrompt);
+  app.post('/api/prompts', requireAuth, requirePermission('admin.prompts'), createPrompt);
+  app.post('/api/prompts/:id/activate', requireAuth, requirePermission('admin.prompts'), activatePrompt);
+  app.delete('/api/prompts/:id', requireAuth, requirePermission('admin.prompts'), deletePrompt);
 
   // ========== 运行时配置管理（管理员）==========
-  app.get('/api/settings', requireAuth, requireAdmin, getSettings);
-  app.put('/api/settings', requireAuth, requireAdmin, updateSettings);
-  app.post('/api/settings/test', requireAuth, requireAdmin, testSettings);
+  app.get('/api/settings', requireAuth, requirePermission('admin.settings'), getSettings);
+  app.put('/api/settings', requireAuth, requirePermission('admin.settings'), updateSettings);
+  app.post('/api/settings/test', requireAuth, requirePermission('admin.settings'), testSettings);
 
   // ========== 学生记忆（学习档案页数据源）==========
   // 目标学生按账号角色解析：学生=自己；家长=已绑定孩子；管理员=须传 studentId

@@ -146,9 +146,9 @@ td.ans { font-family: var(--font-mono); font-size: 12px; max-width: 220px; overf
       <p class="subtitle">AI 助教对这位学生跨会话的长期记忆（掌握度 · 成长 · 错因 · 画像）</p>
     </div>
     <div class="head-nav">
-      <a class="back-link topbar-admin" href="/student-eval.html">学生能力评估</a>
-      <a class="back-link topbar-admin" href="/eval.html">AI 质量评估</a>
-      <a class="back-link" href="/my-children.html" id="my-children-link" hidden>我的孩子</a>
+      <a class="back-link" data-acl="admin.student_eval" href="/student-eval.html">学生能力评估</a>
+      <a class="back-link" data-acl="admin.eval" href="/eval.html">AI 质量评估</a>
+      <a class="back-link" data-acl="family.children.view" href="/my-children.html" id="my-children-link">我的孩子</a>
       <a class="back-link" href="/index.html">返回主应用</a>
     </div>
   </header>
@@ -539,9 +539,6 @@ async function triggerConsolidate() {
       const me = await XsolveAuth.ready;
       if (me) {
         if (me.role === 'parent' || (me.children && me.children.length)) {
-          const link = document.getElementById('my-children-link');
-          if (link) link.hidden = false;
-
           if (!TARGET_STUDENT && XsolveAuth.viewStudentId) TARGET_STUDENT = XsolveAuth.viewStudentId();
 
           // 多孩子时提供切换下拉

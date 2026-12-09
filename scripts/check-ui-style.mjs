@@ -45,11 +45,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---- 与 check-mobile.mjs 相同的 auth 桩 ----
 const STUB = `  <script>
+  const __allowAllAcl = (root) => {
+    (root || document).querySelectorAll('[data-acl]').forEach((el) => el.setAttribute('data-acl-state', 'allowed'));
+  };
   window.XsolveAuth = {
-    ready: Promise.resolve({ id: 1, username: 'preview', role: 'student', is_admin: 1 }),
+    ready: Promise.resolve({ id: 1, username: 'preview', role: 'student', is_admin: 1, permissions: ['*'] }),
     api: async () => ({}), guard: async () => true, logout: async () => {},
+    can: () => true, permissions: () => ['*'], applyAcl: __allowAllAcl, applyPageAcl: () => {},
     applyRoleUI: () => {}, viewStudentId: () => 'me',
   };
+  __allowAllAcl(document);
   const PROBLEM = { id: 1, topic: '鸡兔同笼', text: '笼子里有若干只鸡和兔，共有头 30 个、脚 84 只。鸡和兔各有多少只？', hints: ['假设全是鸡，脚会少多少只？'] };
   const _f = window.fetch.bind(window);
   window.fetch = async (u, o) => {

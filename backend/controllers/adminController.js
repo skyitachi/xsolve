@@ -1,5 +1,5 @@
 // 账号管理 controller（用户系统 P2）—— 管理页 accounts.html 的数据源。
-// 全部路由已由 requireAuth + requireAdmin 保护（见 app.js）。
+// 全部路由已由 requireAuth + requirePermission('admin.accounts') 保护（见 app.js）。
 // 安全护栏：
 //   - 不能停用 / 删除自己
 //   - 不能移除最后一个活跃管理员

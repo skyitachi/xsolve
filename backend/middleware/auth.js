@@ -1,10 +1,11 @@
 // 鉴权中间件：统一 401 / 403 响应
 // 用法：
-//   app.get('/api/x', requireAuth, handler)            // 需登录
-//   app.post('/api/y', requireAuth, requireAdmin, h)   // 需管理员
+//   app.get('/api/x', requireAuth, handler)                    // 需登录
+//   app.post('/api/y', requireAuth, requirePermission('admin.accounts'), h)
 //   app.get('/api/z', requireAuth, requireRole('parent'), h)
 import { getUserByToken, isBoundChild, insertAuditLog } from '../db.js';
 import { tokenFromRequest } from '../auth.js';
+import { hasPermission, permissionsForUser } from '../permissions.js';
 
 function unauthorized(res, extra) {
   return res.status(401).json({ error: '请先登录', need_login: true, ...(extra || {}) });
@@ -71,6 +72,8 @@ export function requireAuth(req, res, next) {
   }
   if (!user) return unauthorized(res);
   if (guestExpired(user)) return unauthorized(res, { guest_expired: true });
+  // 把权限表挂到 req.user：后续 requirePermission / me 直接复用
+  user.permissions = permissionsForUser(user);
   req.user = user;
   req.authToken = token;
   next();
@@ -83,6 +86,22 @@ export function requireRole(...roles) {
   return (req, res, next) => {
     if (!req.user) return unauthorized(res);
     if (!roles.includes(req.user.role)) return forbidden(res, '当前角色无权访问');
+    next();
+  };
+}
+
+/**
+ * 权限白名单。必须在 requireAuth 之后使用。
+ * 与 requireRole 的区别：按权限而不是角色判断，前端按钮也用同一套权限名。
+ * 支持传入多个权限（必须全部拥有，AND）。
+ */
+export function requirePermission(...permissions) {
+  return (req, res, next) => {
+    if (!req.user) return unauthorized(res);
+    if (!permissions.length) return next();
+    if (!permissions.every((p) => hasPermission(req.user, p))) {
+      return forbidden(res, '当前账号无此操作权限');
+    }
     next();
   };
 }

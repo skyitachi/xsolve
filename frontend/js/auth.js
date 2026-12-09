@@ -1,15 +1,11 @@
 // 统一鉴权包装（用户系统 P0 + P1/P2）
 //   - 所有 /api 请求自动带 Cookie（同源 fetch 默认 same-origin，已含 Cookie）
 //   - 401 → 跳登录页（带 next 回跳）；403 → 提示无权限
-//   - 提供当前用户、账户菜单（改密 / 我的孩子 / 账号管理）、按角色裁剪 UI
+//   - 提供当前用户、账户菜单（改密 / 我的孩子 / 账号管理）、按权限（ACL）裁剪 UI
 (function () {
   "use strict";
 
   var LOGIN_PAGE = "/login.html";
-  // 仅管理员可见的页面
-  var ADMIN_PAGES = ["/eval.html", "/student-eval.html", "/prompts.html", "/settings.html", "/accounts.html"];
-  // 仅家长（与管理员）可见的页面
-  var PARENT_PAGES = ["/my-children.html"];
 
   var _me = null;
   var _redirecting = false;
@@ -85,6 +81,61 @@
 
   function me() { return _me; }
 
+  // ---------- 权限（ACL） ----------
+
+  function permissions() {
+    return _me && Array.isArray(_me.permissions) ? _me.permissions : [];
+  }
+
+  /** 当前用户是否拥有某个权限（未登录/权限未解析时一律 false） */
+  function can(permission) {
+    if (!permission) return true;
+    var list = permissions();
+    return list.indexOf(permission) >= 0 || list.indexOf("*") >= 0;
+  }
+
+  /**
+   * 把 [data-acl] 元素按当前权限标记为 allowed/denied。
+   * design-tokens.css 里默认隐藏，只有 allowed 才放行（避免刷新时闪出无权按钮）。
+   * 动态插入的 DOM（账户弹窗、孩子卡片等）渲染后需要手动再调一次。
+   */
+  function applyAcl(root) {
+    var nodes = (root || document).querySelectorAll("[data-acl]");
+    Array.prototype.forEach.call(nodes, function (el) {
+      var ok = can(el.getAttribute("data-acl"));
+      el.setAttribute("data-acl-state", ok ? "allowed" : "denied");
+    });
+  }
+
+  /** 页面级权限：body[data-acl-page] 不通过时隐藏主容器并给出提示 */
+  function applyPageAcl() {
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", applyPageAcl, { once: true });
+      return;
+    }
+    var need = document.body && document.body.getAttribute("data-acl-page");
+    if (!need || can(need)) return;
+    if (document.getElementById("acl-denied")) return;
+
+    var container = document.querySelector(".container, .wrap, main");
+    if (container) container.style.display = "none";
+
+    var box = document.createElement("div");
+    box.id = "acl-denied";
+    box.className = "acl-denied";
+    var h = document.createElement("h2");
+    h.textContent = "当前账号无权访问";
+    var p = document.createElement("p");
+    p.textContent = "这个页面需要更高的账号权限。如需使用，请切换到有权限的账号。";
+    var a = document.createElement("a");
+    a.href = "/";
+    a.textContent = "返回做题台";
+    box.appendChild(h);
+    box.appendChild(p);
+    box.appendChild(a);
+    document.body.appendChild(box);
+  }
+
   function logout() {
     return fetch("/api/auth/logout", { method: "POST", credentials: "include" })
       .catch(function () {})
@@ -107,51 +158,25 @@
     } catch (e) { /* ignore */ }
   }
 
-  // ---------- 按角色裁剪 UI ----------
-
-  function hideAdminLinks(root) {
-    hideLinks(root, ADMIN_PAGES);
-  }
-
-  /** 隐藏指向指定页面的顶栏入口 / 弹窗导航项 */
-  function hideLinks(root, pages) {
-    var nodes = (root || document).querySelectorAll(
-      ".topbar-admin, .topbar-parent, .dialog-admin-nav a"
-    );
-    Array.prototype.forEach.call(nodes, function (a) {
-      var href = a.getAttribute("href") || "";
-      if (pages.indexOf(href) >= 0) a.style.display = "none";
-    });
-  }
+  // ---------- 按权限裁剪 UI ----------
 
   function applyRoleUI(user) {
     if (!user) return;
-    // 非管理员：隐藏管理页入口（后端还有 403 兜底）
-    if (!user.is_admin) hideAdminLinks(document);
-    // 非家长：隐藏「我的孩子」入口（管理员可保留，便于协助排查）
-    if (user.role !== "parent" && !user.is_admin) {
-      hideLinks(document, PARENT_PAGES);
-    } else {
-      // 家长/管理员：显示默认隐藏的家长入口
-      Array.prototype.forEach.call(document.querySelectorAll(".topbar-parent"), function (a) {
-        a.hidden = false;
-        a.style.display = "";
-      });
+    // 极早期（auth 响应先于 body / 容器解析）时等 DOM 就绪再裁剪
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", function () { applyRoleUI(user); }, { once: true });
+      return;
     }
 
+    // 所有按钮/入口的显示与否都走同一套 data-acl 权限名
+    applyAcl(document);
+    applyPageAcl();
+
     if (user.role === "student") {
-      // 学生账号：锁死学生模式，隐藏模式切换
-      var sw = document.querySelector(".mode-switch");
-      if (sw) sw.style.display = "none";
+      // 学生账号：锁死学生模式（模式切换本身由 data-acl 控制）
       if (typeof setModeUI === "function" && typeof state !== "undefined") {
         setModeUI("student");
       }
-    }
-
-    if (user.role === "parent") {
-      // 家长：模式固定为家长版（后端强制派生），隐藏到「学生版」的切换以免误导
-      var sw2 = document.querySelector(".mode-switch");
-      if (sw2) sw2.style.display = "none";
     }
 
     if (user.is_guest) showGuestBanner(user);
@@ -199,13 +224,13 @@
       '  <label for="account-child-select" style="font-size:13px;display:block;margin-bottom:4px;">查看的孩子</label>',
       '  <select id="account-child-select" style="width:100%;padding:7px 10px;"></select>',
       '  <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;">',
-      '    <button type="button" id="account-invite-btn">生成邀请码（孩子注册）</button>',
-      '    <button type="button" id="account-bindcode-btn">生成绑定码（关联家长）</button>',
+      '    <button type="button" id="account-invite-btn" data-acl="family.invite">生成邀请码（孩子注册）</button>',
+      '    <button type="button" id="account-bindcode-btn" data-acl="family.bind_code">生成绑定码（关联家长）</button>',
       '  </div>',
       '  <p class="muted" id="account-invite-out" hidden></p>',
       '</div>',
       '<nav class="dialog-admin-nav" id="account-nav"></nav>',
-      '<details id="account-pw-box" style="margin-top:14px;">',
+      '<details id="account-pw-box" data-acl="account.password.change" style="margin-top:14px;">',
       '  <summary style="cursor:pointer;font-size:13px;font-weight:500;">修改密码</summary>',
       '  <label for="account-old-pw" style="font-size:13px;display:block;margin:8px 0 4px;">原密码</label>',
       '  <input id="account-old-pw" type="password" autocomplete="current-password" style="width:100%;padding:8px;font-size:16px;" />',
@@ -329,11 +354,11 @@
         guestBox.hidden = !gh;
         guestBox.textContent = gh;
 
-        // 家长：孩子下拉 + 邀请码 / 绑定码
+        // 孩子下拉 + 邀请码 / 绑定码：入口由 data-acl 控制，没有权限的按钮不会出现
         var kidsBox = dlg.querySelector("#account-children");
         var sel = dlg.querySelector("#account-child-select");
         var kids = u.children || [];
-        if (u.role === "parent") {
+        if (can("family.children.view") && (u.role === "parent" || kids.length)) {
           kidsBox.hidden = false;
           sel.innerHTML = kids.length
             ? kids.map(function (c) {
@@ -349,25 +374,20 @@
           kidsBox.hidden = true;
         }
 
-        // 账户菜单里的页面入口
+        // 账户菜单里的页面入口：全部先渲染，再按权限统一裁剪
         var nav = dlg.querySelector("#account-nav");
-        var links = ['<a href="/student-memory.html">学习档案</a>'];
-        if (u.is_guest) {
-          links.unshift('<a href="/login.html">注册正式账号（保留长期记录）</a>');
-        }
-        if (u.role === "parent") {
-          links.unshift('<a href="/my-children.html">我的孩子</a>');
-        }
-        if (u.is_admin) {
-          links.push('<a href="/accounts.html">账号管理</a>');
-          links.push('<a href="/eval.html">评估面板</a>');
-          links.push('<a href="/prompts.html">Prompt 管理</a>');
-          links.push('<a href="/settings.html">模型配置</a>');
-        }
-        nav.innerHTML = links.join("");
+        nav.innerHTML = [
+          '<a data-acl="guest.upgrade" href="/login.html">注册正式账号（保留长期记录）</a>',
+          '<a data-acl="family.children.view" href="/my-children.html">我的孩子</a>',
+          '<a href="/student-memory.html">学习档案</a>',
+          '<a data-acl="admin.accounts" href="/accounts.html">账号管理</a>',
+          '<a data-acl="admin.eval" href="/eval.html">评估面板</a>',
+          '<a data-acl="admin.prompts" href="/prompts.html">Prompt 管理</a>',
+          '<a data-acl="admin.settings" href="/settings.html">模型配置</a>'
+        ].join("");
 
-        // 游客账号没有可用的旧密码（随机生成），隐藏改密
-        dlg.querySelector("#account-pw-box").hidden = !!u.is_guest;
+        // 动态生成的按钮/链接（含游客改密入口）统一走 ACL
+        applyAcl(dlg);
 
         if (typeof dlg.showModal === "function") dlg.showModal();
         else dlg.setAttribute("open", "");
@@ -392,6 +412,10 @@
     api: api,
     guard: guard,
     me: me,
+    can: can,
+    permissions: permissions,
+    applyAcl: applyAcl,
+    applyPageAcl: applyPageAcl,
     logout: logout,
     viewStudentId: viewStudentId,
     setViewStudentId: setViewStudentId,
@@ -404,6 +428,8 @@
   installFetchGuard();
   window.XsolveAuth.ready = guard().then(function (user) {
     if (user) applyRoleUI(user);
+    // 未登录 / 网络异常时也拦住受限页面（fail closed）
+    else applyPageAcl();
     return user;
   });
 })();

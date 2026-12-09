@@ -16,7 +16,8 @@
 // v30：放大草稿区时隐藏 AI 助教（蒙层底下只留题目）
 // v31：放大时题目吃满整宽（单列 grid + 助教 display:none）
 // v32：工具调用卡片改为设置项，默认隐藏（设置弹窗「界面偏好」可打开）
-const CACHE = 'xsolve-shell-v32';
+// v33：ACL 权限裁剪（data-acl / data-acl-page），无权限的按钮与页面入口不展示
+const CACHE = 'xsolve-shell-v33';
 
 const SHELL = [
   '/',
