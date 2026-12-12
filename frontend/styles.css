@@ -698,6 +698,38 @@ html.work-hidden .work-restore-btn { display: inline-flex; }
   touch-action: none;
 }
 
+/* 数位板快捷键的瞬时回显（撤销 / 重做 / 画笔 / 橡皮 / 清空 / 识别草稿）
+   放在纸面顶部居中：桌面端底部是深色工具坞、左上角是水印，这里最空；
+   移动端工具栏在文档流里，绝对定位的 top 自动落在它下面，不会互相压住。 */
+.scratch-keyhint {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 3;
+  max-width: calc(100% - 24px);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-sm);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  user-select: none;
+  opacity: 0;
+  transform: translateX(-50%) translateY(-2px);
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+.scratch-keyhint.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
 /* 桌面端：深色毛玻璃悬浮工具坞（居中浮于草稿底部） */
 .work-tools {
   position: absolute;
@@ -1195,6 +1227,71 @@ dialog button.danger {
   border-color: transparent !important;
 }
 #manual-input-dialog { min-width: 520px; max-width: 620px; }
+
+/* ---------- 数位板按键录制面板 ---------- */
+.pad-keys-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 12px 0 2px;
+  max-height: 46vh;
+  overflow: auto;
+}
+.pad-key-row {
+  display: grid;
+  grid-template-columns: 58px 104px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  font-size: 13px;
+}
+.pad-key-row.recording {
+  border-color: var(--cta);
+  background: var(--surface-2);
+}
+.pad-key-slot {
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pad-key-action {
+  width: 100%;
+  padding: 4px 6px;
+  font-size: 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+}
+.pad-key-combo {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-3);
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pad-key-combo.bound { color: var(--text-2); font-weight: 550; }
+.pad-key-row.recording .pad-key-combo { color: var(--cta); }
+.pad-key-btn {
+  height: 28px !important;
+  padding: 0 10px !important;
+  font-size: 12px !important;
+}
+.pad-keys-note {
+  min-height: 18px;
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--text-2);
+}
+@media (max-width: 480px) {
+  .pad-key-row { grid-template-columns: 52px 96px 1fr auto; gap: 6px; }
+  .pad-key-combo { font-size: 11px; }
+}
 .manual-input-wrap { margin: 12px 0; position: relative; }
 .manual-input-wrap textarea { width: 100%; resize: vertical; padding-right: 54px; }
 
