@@ -1165,8 +1165,18 @@ final class ScratchModel: ObservableObject {
         tool == "eraser" ? (Color.paperBG, Self.eraserWidth) : (Self.color(for: inkHex), Self.penWidth)
     }
 
+    /// 重做栈（与 Web 端 redoStack 同一套语义）：栈顶是最近一次被撤销的操作。
+    /// `.stroke` 放回一笔；`.clear` 重做「清空」。任何新动作（落笔 / 清空）都要清空它，
+    /// 否则会出现「撤销两笔后再画一笔，重做把旧笔画补回来」这种时间线错乱。
+    private enum RedoStep {
+        case stroke(ScratchStroke)
+        case clear
+    }
+    private var redoStack: [RedoStep] = []
+
     /// 起笔。`toolKind` 可覆盖当前工具（笔尾橡皮 = 临时擦除，不动用户选的画笔）。
     func append(point: StrokePoint, toolKind: String? = nil) {
+        redoStack.removeAll() // 落了新笔，重做历史作废
         let t = toolKind ?? tool
         strokes.append(ScratchStroke(t: t, c: t == "pen" ? inkHex : nil, p: [point]))
     }
@@ -1180,14 +1190,28 @@ final class ScratchModel: ObservableObject {
     func undo() {
         // 笔画还没撤完：先撤最后一笔
         if !strokes.isEmpty {
-            strokes.removeLast()
+            redoStack.append(.stroke(strokes.removeLast()))
             return
         }
         // 笔画撤光了，再撤一步就是「撤销清空」—— 误点清空不该真的丢掉整张演算
         if let snap = clearedSnapshot, !snap.isEmpty {
             strokes = snap
             clearedSnapshot = nil
+            redoStack.append(.clear) // 这一步的重做 = 再清空一次
             return
+        }
+    }
+
+    /// 重做：把最近一次撤销的操作做回去（数位板的「重做」键走到这里）
+    func redo() {
+        guard let step = redoStack.popLast() else { return }
+        switch step {
+        case .stroke(let s):
+            strokes.append(s)
+        case .clear:
+            // 再清一次，但仍然留快照 —— 撤销依旧能把整张草稿救回来
+            if !strokes.isEmpty { clearedSnapshot = strokes }
+            strokes = []
         }
     }
 
@@ -1196,6 +1220,7 @@ final class ScratchModel: ObservableObject {
     /// `remember: false` 用于「换题」这类场景：换题后按撤销不该把上一题的草稿拉回来。
     /// 默认保留一份快照，让「清空」变成可撤销的一步，而不是不可逆的数据丢失。
     func clear(remember: Bool = true) {
+        redoStack.removeAll() // 新动作，旧的重做历史作废
         if remember && !strokes.isEmpty { clearedSnapshot = strokes }
         strokes = []
     }
@@ -1203,6 +1228,16 @@ final class ScratchModel: ObservableObject {
     /// 撤销是否可用：有笔画，或者还有一次「撤销清空」可走
     var canUndo: Bool {
         !strokes.isEmpty || !(clearedSnapshot?.isEmpty ?? true)
+    }
+
+    /// 依次切换三色墨水（数位板第 5 颗键）：墨黑 → 钴蓝 → 朱红 → 回墨黑。
+    /// 三个色点在 Dock 上是一组，用一颗键循环，板子剩下的键就能留住原有功能。
+    /// 换色即回到画笔 —— 橡皮状态下换色没有意义。
+    func cycleInk() {
+        let hexes = Self.inkPresets.map { $0.hex }
+        let current = hexes.firstIndex { $0.uppercased() == inkHex.uppercased() } ?? -1
+        inkHex = hexes[(current + 1) % hexes.count]
+        tool = "pen"
     }
 
     /// 墨迹包围盒（跳过橡皮：它只覆盖不加墨），用于导出时裁掉大片空白

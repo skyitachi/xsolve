@@ -13,6 +13,9 @@ import AppKit
 // 这一层是**透明的**，只负责收事件；墨迹仍然由 SwiftUI Canvas 画（见 ScratchModel.draw）。
 // 它盖在 Canvas 之上，所以底部悬浮 Dock 的区域必须 hitTest 放行，否则 Dock 按钮点不动。
 //
+// 除了笔迹，这里还接**数位板按键**：ExpressKey / 笔侧键在系统里就是普通 keyDown，
+// 用本地事件监听认（见「数位板快捷键」一节），并且只在笔停在画布上时接管。
+//
 // 现场自查：`XSOLVE_PEN_DEBUG=1` 启动时会常驻一行诊断（事件类型 / 压力 / 线宽），
 // 用来一眼分辨「驱动没给压感」和「给了但映射不对」。默认关闭。
 
@@ -22,17 +25,21 @@ struct ScratchInputView: NSViewRepresentable {
     var cursorTool: String
     /// 不接管事件的区域（画布本地坐标、左上原点）：底部悬浮 Dock
     var blockedRegions: [CGRect] = []
+    /// 数位板「识别草稿」键的回调（与 Dock 上的按钮同一个动作）
+    var onRecognize: (() -> Void)? = nil
 
     func makeNSView(context: Context) -> ScratchInputNSView {
         let v = ScratchInputNSView()
         v.model = model
         v.blockedRegions = blockedRegions
         v.cursorTool = cursorTool
+        v.onRecognize = onRecognize
         return v
     }
 
     func updateNSView(_ v: ScratchInputNSView, context: Context) {
         v.model = model
+        v.onRecognize = onRecognize
         if v.blockedRegions != blockedRegions {
             v.blockedRegions = blockedRegions
             v.window?.invalidateCursorRects(for: v)
@@ -46,6 +53,9 @@ struct ScratchInputView: NSViewRepresentable {
 
 final class ScratchInputNSView: NSView {
     weak var model: ScratchModel?
+
+    /// 数位板「识别草稿」键 → 与 Dock 上的按钮同一个回调
+    var onRecognize: (() -> Void)?
 
     /// 这块区域内的事件原样交给下层（SwiftUI 的 Dock 按钮），本视图不接管
     var blockedRegions: [CGRect] = []
@@ -135,6 +145,7 @@ final class ScratchInputNSView: NSView {
     /// 窗口失焦 / 视图移除时收笔，否则下一次落笔会被当成「续写上一笔」
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        installKeyMonitor() // 窗口没了要顺手把键盘监听摘掉
         guard let win = window else { return }
         NotificationCenter.default.removeObserver(
             self, name: NSWindow.didResignKeyNotification, object: nil)
@@ -143,9 +154,177 @@ final class ScratchInputNSView: NSView {
             name: NSWindow.didResignKeyNotification, object: win)
     }
 
-    deinit { NotificationCenter.default.removeObserver(self) }
+    deinit {
+        // 直接在 deinit 里摘监听（不转发给实例方法）：deinit 是 nonisolated 的，
+        // 调用 @MainActor 方法在 Swift 6 模式下会报隔离错误
+        if let m = keyMonitor { NSEvent.removeMonitor(m) }
+        NotificationCenter.default.removeObserver(self)
+    }
 
     @objc private func windowLostFocus() { end() }
+
+    // MARK: 数位板快捷键（XP-Pen / 绘王 ExpressKeys + 笔侧键）
+    //
+    // 板子在 App 里同样是「隐形」的：ExpressKey / 笔侧键都由驱动翻译成一条系统
+    // 键盘快捷键再送进来，所以「认出板子的按键」= 认出键盘上的快捷键组合。
+    // 各家驱动默认档不统一（⌘Z、⌃Z、⌥⌘Z 都见过），下表按「动作 → 若干等价组合」
+    // 排列，多收几条别名，用户不必去驱动里改映射。
+    //
+    // 为什么用「笔悬停在画布上」当开关：这一层刻意不抢第一响应者（不踢掉输入框的
+    // 输入法），所以上课时焦点常常还留在聊天输入框里。若是上来就吞 ⌘Z，会把
+    // 「撤销刚打的字」抢走；用指针位置判断，正好是「笔在纸上时按得动，在别处打字
+    // 时不动」，也不用新增焦点管理。
+    private var keyMonitor: Any?
+
+    private func installKeyMonitor() {
+        removeKeyMonitor()
+        guard window != nil else { return }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self else { return event }
+            return self.handleTabletKey(event) ? nil : event
+        }
+    }
+
+    private func removeKeyMonitor() {
+        if let m = keyMonitor { NSEvent.removeMonitor(m) }
+        keyMonitor = nil
+    }
+
+    private enum TabletAction {
+        case undo, redo, pen, eraser, clear, recognize
+        /// 依次切换三色墨水（Dock 上三个色点是一组，只占一颗键）
+        case cycleInk
+        /// 不该发生任何事、但必须被吞掉：浏览器 / 系统的原生快捷键（如 ⌘O 打开文件）。
+        /// 数位板驱动里这是高频默认映射，按到就会弹系统面板，纯属意外伤害。
+        case silenced
+    }
+
+    /// 返回 true = 已消费（不再传给第一响应者）
+    private func handleTabletKey(_ event: NSEvent) -> Bool {
+        guard let win = window, win.isKeyWindow, event.window === win else { return false }
+        guard let action = Self.tabletAction(for: event) else { return false }
+        // 静音类只要「本窗口是前台窗口」就吞，不看笔停在哪儿 —— 它本来就不做动作，
+        // 拦的只是系统/浏览器的原生反应（⌘O 打开文件）。作用范围仅限本应用窗口，
+        // 别的应用里按同一个键照旧。
+        if case .silenced = action { return true }
+        // 顺序位（⌃⌥1..8 / F13..F20）是板子专用键，不要求笔停在画布上 ——
+        // 按「识别草稿」时笔往往已经离开纸面。其余动作仍只在笔位于画布范围内时接管，
+        // 免得把聊天输入框里的 ⌘Z 抢走。
+        if !Self.isPadSequenceKey(event) {
+            let p = convert(win.mouseLocationOutsideOfEventStream, from: nil)
+            guard bounds.contains(p) else { return false }
+        }
+        guard let model else { return true }
+        switch action {
+        case .undo: model.undo()
+        case .redo: model.redo()
+        case .pen: model.tool = "pen"
+        case .eraser: model.tool = "eraser"
+        case .clear: model.clear()
+        case .recognize: onRecognize?()
+        case .cycleInk: model.cycleInk()
+        case .silenced: break // 只吞事件，不做动作
+        }
+        return true
+    }
+
+    /// 板子顺序位用的键：⌃⌥1..6 / ⌘⌥1..6，或 F13..F18（真实键盘上不存在，误触概率为零）。
+    /// 前 6 颗键依次是 画笔 / 橡皮 / 撤销 / 清空 / 切换墨色 / 识别草稿，后面的键不接管。
+    private static func isPadSequenceKey(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        guard let key = keyToken(of: event) else { return false }
+        if isVirtualPadKey(key) { return true }
+        let hasCmdOrCtrl = flags.contains(.command) || flags.contains(.control)
+        guard flags.contains(.option), hasCmdOrCtrl, let n = Int(key), (1...6).contains(n) else {
+            return false
+        }
+        return true
+    }
+
+    private static func isVirtualPadKey(_ key: String) -> Bool {
+        guard key.hasPrefix("f"), let n = Int(key.dropFirst()) else { return false }
+        return (13...18).contains(n)
+    }
+
+    /// 数位板按键 → 动作。
+    /// ⌘Z / ⌃Z 撤销，⌘⇧Z / ⌘Y 重做，⌘1/⌘2 画笔橡皮，⇧⌘K 清空，⌘↩ 识别草稿；
+    /// 裸字母 B / E 只在笔停在画布上时生效（绘图软件的老习惯）。
+    /// 另有一组「板子顺序位」：前 6 颗键依次 = 画笔、橡皮、撤销、清空、切换墨色、
+    /// 识别草稿（与 Dock 从左到右一致，三个色点算一个动作），用 ⌃⌥1..6 或 F13..F18 表达。
+    private static func tabletAction(for event: NSEvent) -> TabletAction? {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let hasCmd = flags.contains(.command)
+        let hasCtrl = flags.contains(.control)
+        let shift = flags.contains(.shift)
+        let alt = flags.contains(.option)
+        guard let key = keyToken(of: event) else { return nil }
+
+        // 板子顺序位（必须放在「⌥+字母走输入法」那条之前：⌃⌥数字 不是输入法路径）
+        if alt, hasCmd || hasCtrl, let n = Int(key), (1...6).contains(n) {
+            let seq: [TabletAction] = [.pen, .eraser, .undo, .clear, .cycleInk, .recognize]
+            return seq[n - 1]
+        }
+
+        if hasCmd || hasCtrl {
+            if alt && !hasCmd { return nil } // ⌥+字母走输入法，别抢
+            switch key {
+            case "z": return shift ? .redo : .undo
+            case "y": return shift ? nil : .redo
+            case "1": return .pen
+            case "2": return .eraser
+            case "k": return shift ? .clear : nil // 不接裸 ⌘K / Delete，误触代价太大
+            case "return": return .recognize
+            // ⌘O / ⌃O：驱动里的「打开」默认档。这个 App 没有"打开文件"这件事可做，
+            // 吞掉它，别让系统去弹 NSOpenPanel。
+            case "o": return .silenced
+            default: return nil
+            }
+        }
+        if shift || alt { return nil }
+        switch key {
+        case "b": return .pen
+        case "e": return .eraser
+        // F13..F18：驱动把 ExpressKey 映射成功能键的写法（与 ⌃⌥1..6 等价）
+        case "f13": return .pen
+        case "f14": return .eraser
+        case "f15": return .undo
+        case "f16": return .clear
+        case "f17": return .cycleInk
+        case "f18": return .recognize
+        default: return nil
+        }
+    }
+
+    /// 归一化按键：优先字符（区分布局），个别驱动只送虚拟键码时用 keyCode 兜底。
+    /// keyCode 6/16/11/14/40/18/19/31 = Z / Y / B / E / K / 1 / 2 / O（ANSI）。
+    /// F13..F20 的 keyCode 与 Windows 不同（105/107/113/106/64/79/80/90），而且
+    /// charactersIgnoringModifiers 对功能键返回的是私有区字符，所以必须先按 keyCode 认。
+    private static func keyToken(of event: NSEvent) -> String? {
+        switch event.keyCode {
+        case 36, 76: return "return" // Return / 小键盘 Enter
+        case 105: return "f13"
+        case 107: return "f14"
+        case 113: return "f15"
+        case 106: return "f16"
+        case 64: return "f17"
+        case 79: return "f18"
+        case 80: return "f19"
+        case 90: return "f20"
+        default: break
+        }
+        if let s = event.charactersIgnoringModifiers?.lowercased(), !s.isEmpty { return s }
+        switch event.keyCode {
+        case 6: return "z"
+        case 16: return "y"
+        case 11: return "b"
+        case 14: return "e"
+        case 40: return "k"
+        case 18: return "1"
+        case 19: return "2"
+        case 31: return "o"
+        default: return nil
+        }
+    }
 
     // MARK: 落笔 / 走笔 / 收笔
 

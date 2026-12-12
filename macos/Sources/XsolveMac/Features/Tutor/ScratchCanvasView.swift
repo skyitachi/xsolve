@@ -34,7 +34,10 @@ struct ScratchCanvasView: View {
                 .compositingGroup()
 
                 // 输入层：自绘 NSView，读得到数位板笔压（SwiftUI 手势拿不到）
-                ScratchInputView(model: model, cursorTool: model.tool, blockedRegions: blockedRegions)
+                // onRecognize 透传下去：数位板的「识别草稿」键走同一个动作
+                ScratchInputView(model: model, cursorTool: model.tool,
+                                 blockedRegions: blockedRegions,
+                                 onRecognize: onRecognize)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             // 左上角轻提示（有墨迹后自动淡出，不遮挡演算）
@@ -145,14 +148,14 @@ struct ScratchFloatingDock: View {
                 title: compact ? nil : "画笔",
                 icon: "pencil.tip",
                 active: model.tool == "pen",
-                help: "画笔（⌘1）"
+                help: "画笔（数位板 B 键 / ⌘1）"
             ) { model.tool = "pen" }
 
             dockButton(
                 title: compact ? nil : "橡皮",
                 icon: "eraser",
                 active: model.tool == "eraser",
-                help: "橡皮（⌘2）"
+                help: "橡皮（数位板 E 键 / ⌘2）"
             ) { model.tool = "eraser" }
 
             dockDivider
@@ -195,13 +198,13 @@ struct ScratchFloatingDock: View {
             // 会毁掉整张草稿的操作，必须让人一眼看清点的是它。加两个双字按钮
             // 只多约 60pt，480pt 的窄面板依然放得下。
             dockButton(title: "撤销", icon: "arrow.uturn.backward",
-                       active: false, help: "撤销上一笔（清空后也可撤销回来 · ⌥⌘Z）") {
+                       active: false, help: "撤销上一笔（数位板撤销键 / ⌘Z / ⌥⌘Z · 清空后也可撤销回来）") {
                 model.undo()
             }
             .disabled(!model.canUndo)
 
             dockButton(title: "清空", icon: "trash",
-                       active: false, help: "清空草稿纸（误点可按「撤销」恢复 · ⇧⌘K）") {
+                       active: false, help: "清空草稿纸（数位板清空键 / ⇧⌘K · 误点可按「撤销」恢复）") {
                 model.clear()
             }
             .disabled(model.strokes.isEmpty)
@@ -223,7 +226,7 @@ struct ScratchFloatingDock: View {
                 }
                 .buttonStyle(.plain)
                 .fixedSize()
-                .help("识别草稿板上的手写内容，让 AI 检查步骤")
+                .help("识别草稿板上的手写内容，让 AI 检查步骤（⌘↩）")
             }
 
             // 专注模式下草稿标题栏整条隐藏，这里是除 Esc 之外的唯一退出入口，
