@@ -1,0 +1,32 @@
+frontend/index.html
+  h_5a1c62fd74efa2 236-245,266-269
+frontend/js/problem.js
+  h_5a1c62fd74efa2 19-20
+frontend/js/scratch.js
+  h_5a1c62fd74efa2 19-22,143-148,151-155,159-161,164-173
+frontend/styles.css
+  h_5a1c62fd74efa2 639-644,646,663
+frontend/sw.js
+  h_5a1c62fd74efa2 13
+macos/Sources/XsolveMac/Core/DockProbe.swift
+  h_5a1c62fd74efa2 36-37,45-46,48-49,55-65,72-112,116-117,139-140,149-150,180-195
+macos/Sources/XsolveMac/Features/Tutor/ScratchCanvasView.swift
+  h_5a1c62fd74efa2 52-54,176-182,185,187-188
+macos/Sources/XsolveMac/Features/Tutor/TutorState.swift
+  h_5a1c62fd74efa2 1047-1051,1158-1168,1171-1176,1180-1184
+scripts/check-mobile.mjs
+  h_5a1c62fd74efa2 225-244,419-421
+scripts/check-ui-style.mjs
+  h_5a1c62fd74efa2 29-33,125-160,289-302,380-389
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bbafb037c32fe42be2d27bb8a1776b43bab06abd",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
