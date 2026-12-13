@@ -169,6 +169,20 @@ enum PadKeyProbe {
         check("鼠标侧键给出可执行的提示", mouse.note.contains("鼠标键"), mouse.note)
         check("鼠标侧键不会污染绑定", store.combo(forSlot: 4).isEmpty)
 
+        // ---- ⑦ 输入层解析：组合 → 动作（录制的优先，没录过落回内置表）----
+        store.clearAll()
+        store.setCombo("meta+z", slot: 2)
+        store.setAction(.clear, slot: 2)
+        check("输入的 ⌘Z 改绑「清空」后不再撤销",
+              ScratchInputNSView.tabletAction(forCombo: "meta+z", bindings: store) == .clear)
+        check("没录过的组合仍走内置别名表（⌃⌥6 = 识别草稿）",
+              ScratchInputNSView.tabletAction(forCombo: "ctrl+alt+6", bindings: store) == .recognize)
+        store.clearAll()
+        check("清掉录制后 ⌘Z 回到内置的撤销",
+              ScratchInputNSView.tabletAction(forCombo: "meta+z", bindings: store) == .undo)
+        check("设成「不映射」的组合解析为 nil（交回系统）",
+              ScratchInputNSView.tabletAction(forCombo: "f19", bindings: store) == nil)
+
         // ---- ⑦ 面板离屏渲染：8 行排版、录制态文案不撑破 ----
         store.clearAll()
         store.setCombo("f13", slot: 1)

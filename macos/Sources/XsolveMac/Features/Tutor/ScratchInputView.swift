@@ -231,7 +231,8 @@ final class ScratchInputNSView: NSView {
         return bounds.contains(p)
     }
 
-    private enum TabletAction {
+    /// 枚举与下面是 internal（非 private）只为让 `--uipadkeys` 断言「组合 → 动作」这一层
+    enum TabletAction: Equatable {
         case undo, redo, pen, eraser, clear, recognize
         /// 依次切换三色墨水（Dock 上三个色点是一组，只占一颗键）
         case cycleInk
@@ -286,9 +287,10 @@ final class ScratchInputNSView: NSView {
     }
 
     /// 数位板按键 → 动作。**用户录制过的绑定优先**（实测出来的组合才是权威），
-    /// 没录过才落回内置别名表。
-    private static func tabletAction(forCombo combo: String) -> TabletAction? {
-        if let bound = PadKeyBindings.shared.binding(forCombo: combo) {
+    /// 没录过才落回内置别名表。`bindings` 可注入，只为让探针用独立配置验这条接缝。
+    static func tabletAction(forCombo combo: String,
+                             bindings: PadKeyBindings = .shared) -> TabletAction? {
+        if let bound = bindings.binding(forCombo: combo) {
             return tabletAction(for: bound.action)
         }
         return builtinAction(forCombo: combo)
