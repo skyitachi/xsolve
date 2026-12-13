@@ -1,0 +1,22 @@
+frontend/styles.css
+  h_5a1c62fd74efa2 314-317
+frontend/sw.js
+  h_5a1c62fd74efa2 16-17
+macos/Sources/XsolveMac/Core/FocusProbe.swift
+  h_5a1c62fd74efa2 109-110,122-126,235-237,242-261
+macos/Sources/XsolveMac/Features/Tutor/TutorView.swift
+  h_5a1c62fd74efa2 31-33,75-80,88-89,97-98
+scripts/check-ui-style.mjs
+  h_5a1c62fd74efa2 231-245,386-389
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c1e6d7e166b3bd553160164faa4a0d061baa0a60",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
