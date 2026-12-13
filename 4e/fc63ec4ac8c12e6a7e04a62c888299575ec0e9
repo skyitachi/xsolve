@@ -1,0 +1,26 @@
+frontend/app.js
+  h_5a1c62fd74efa2 324-337
+frontend/index.html
+  h_5a1c62fd74efa2 264-269
+frontend/styles.css
+  h_5a1c62fd74efa2 313-319,326,329-339,350-353,355-357
+frontend/sw.js
+  h_5a1c62fd74efa2 14
+macos/Sources/XsolveMac/Core/ToolsProbe.swift
+  h_5a1c62fd74efa2 63-68
+macos/Sources/XsolveMac/Features/Tutor/ScratchCanvasView.swift
+  h_5a1c62fd74efa2 10-12,64-67,136-137,226-238
+macos/Sources/XsolveMac/Features/Tutor/TutorView.swift
+  h_5a1c62fd74efa2 494,526-528,530-532,534-536,538-540,546-556,559-579,581-594,608-609,611-615
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4efc63ec4ac8c12e6a7e04a62c888299575ec0e9",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
