@@ -1,0 +1,20 @@
+macos/Sources/XsolveMac/App.swift
+  h_5a1c62fd74efa2 19-22,165-166,249-252,263,374-386
+macos/Sources/XsolveMac/Core/AutoProbe.swift
+  h_5a1c62fd74efa2 70-82
+macos/Sources/XsolveMac/Core/FocusProbe.swift
+  h_5a1c62fd74efa2 1-200
+macos/Sources/XsolveMac/Features/Tutor/TutorView.swift
+  h_5a1c62fd74efa2 103-108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5346c72ddc1e18bd9c79c219fad899b293e056a5",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
