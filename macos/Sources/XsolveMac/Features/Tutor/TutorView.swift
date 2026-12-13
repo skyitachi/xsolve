@@ -16,6 +16,8 @@ struct TutorView: View {
     @State private var workFocus = false
     /// 本次专注是不是我们替用户把窗口放大（zoom）的；退出时只还原自己动过的，不抢用户的窗口状态
     @State private var zoomedByFocus = false
+    /// 数位板按键面板（录制 / 分功能 / 全部清除）
+    @State private var showPadKeys = false
 
     private var minLeft: CGFloat { workPanelHidden ? 300 : 360 }
     private var defaultLeft: CGFloat { workPanelHidden ? 420 : 560 }
@@ -115,6 +117,10 @@ struct TutorView: View {
         .imagePaste(state: state)
         .toolbar { toolbarContent }
         .tutorSheets(state)
+        // 数位板按键面板：挂在链尾（改动挂载顺序要重跑 --uisheet）
+        .sheet(isPresented: $showPadKeys) {
+            PadKeysDialog { showPadKeys = false }
+        }
         // 专注状态同步到 AppModel：侧栏与窗口工具栏由外层 NavigationSplitView 管，
         // 蒙层只在 detail 里，盖不到它们 —— 外层要靠这个标把侧栏收起。
         // 用 onChange 而不是写在 enter/exit 里：专注态的改动点有多处（工具坞退出、Esc、收起）。
@@ -181,6 +187,8 @@ struct TutorView: View {
                     .help("删除当前题（管理员）")
             }
             Divider()
+            Button { showPadKeys = true } label: { Label("数位板按键", systemImage: "keyboard") }
+                .help("数位板按键：录制板子上的键，分配到画笔/橡皮/撤销/清空/换色/识别")
             Button { state.showAbout = true } label: { Label("关于", systemImage: "gearshape") }
                 .help("关于与服务器地址")
         }

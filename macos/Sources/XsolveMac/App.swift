@@ -166,6 +166,8 @@ struct XsolveApp: App {
         if FocusProbe.active { FocusProbe.runAndExit() }
         // 草稿笔迹重映射探针：进出专注时等比缩放、往返可逆、导出不被裁
         if ScaleProbe.active { ScaleProbe.runAndExit() }
+        // 数位板按键可配置性探针：录制 → 绑定 → 生效 → 持久化（独立 UserDefaults suite）
+        if PadKeyProbe.active { PadKeyProbe.runAndExit() }
 
         if ComposerProbe.active { ComposerProbe.runAndExit() }
         // 题目原图尺寸探针：限高 220、小图不放大（扫蓝色位图包围盒）

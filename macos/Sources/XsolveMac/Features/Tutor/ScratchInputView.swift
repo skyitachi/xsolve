@@ -175,12 +175,21 @@ final class ScratchInputNSView: NSView {
     // 「撤销刚打的字」抢走；用指针位置判断，正好是「笔在纸上时按得动，在别处打字
     // 时不动」，也不用新增焦点管理。
     private var keyMonitor: Any?
+    /// 已按下、还没松开的「单独修饰键」（只在它被录制成绑定时才跟踪）
+    private var loneModCombo: String?
+    /// 这次按住修饰键期间有没有按过别的键（按过就不能算「孤立按下」）
+    private var loneModKeySeen = false
 
     private func installKeyMonitor() {
         removeKeyMonitor()
         guard window != nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
             guard let self else { return event }
+            // 修饰键只会走 flagsChanged（没有 keyDown）：单独按一下就松开的那颗键要在这儿认
+            if event.type == .flagsChanged {
+                self.handleFlagsChanged(event)
+                return event
+            }
             return self.handleTabletKey(event) ? nil : event
         }
     }
@@ -188,6 +197,38 @@ final class ScratchInputNSView: NSView {
     private func removeKeyMonitor() {
         if let m = keyMonitor { NSEvent.removeMonitor(m) }
         keyMonitor = nil
+        loneModCombo = nil
+        loneModKeySeen = false
+    }
+
+    /// 「驱动把这颗键配成了单个修饰键」的判定：按下不触发，**松开**时才触发。
+    /// 只在确实录过这条绑定时才跟踪，免得为日常的 Ctrl/Shift 平添状态。
+    private func handleFlagsChanged(_ event: NSEvent) {
+        guard let win = window, win.isKeyWindow, event.window === win else { return }
+        let mods = PadKeyToken.modifiers(of: event)
+        if mods.count == 1, let combo = mods.first,
+           PadKeyBindings.shared.binding(forCombo: combo) != nil {
+            if loneModCombo != combo {
+                loneModCombo = combo
+                loneModKeySeen = false
+            }
+            return
+        }
+        guard mods.isEmpty, let combo = loneModCombo else { return }
+        loneModCombo = nil
+        let usedWithKey = loneModKeySeen
+        loneModKeySeen = false
+        guard !usedWithKey else { return }
+        guard let bound = PadKeyBindings.shared.binding(forCombo: combo), penOverCanvas(),
+              let action = Self.tabletAction(for: bound.action) else { return }
+        run(action)
+    }
+
+    /// 笔是否正停在草稿区（这一层刻意不抢第一响应者，所以不能靠焦点判断）
+    private func penOverCanvas() -> Bool {
+        guard let win = window else { return false }
+        let p = convert(win.mouseLocationOutsideOfEventStream, from: nil)
+        return bounds.contains(p)
     }
 
     private enum TabletAction {
@@ -202,19 +243,24 @@ final class ScratchInputNSView: NSView {
     /// 返回 true = 已消费（不再传给第一响应者）
     private func handleTabletKey(_ event: NSEvent) -> Bool {
         guard let win = window, win.isKeyWindow, event.window === win else { return false }
-        guard let action = Self.tabletAction(for: event) else { return false }
+        // 按住修饰键期间按了别的键 → 这一下不是「孤立按下单个修饰键」，不能触发松手动作
+        loneModKeySeen = true
+        guard let combo = PadKeyToken.combo(of: event) else { return false }
+        guard let action = Self.tabletAction(forCombo: combo) else { return false }
         // 静音类只要「本窗口是前台窗口」就吞，不看笔停在哪儿 —— 它本来就不做动作，
         // 拦的只是系统/浏览器的原生反应（⌘O 打开文件）。作用范围仅限本应用窗口，
         // 别的应用里按同一个键照旧。
         if case .silenced = action { return true }
-        // 顺序位（⌃⌥1..8 / F13..F20）是板子专用键，不要求笔停在画布上 ——
+        // 板子专用组合（F13~F20 / (⌘|⌃)⌥+数字）物理上只有板子发得出来，不要求笔停在画布上 ——
         // 按「识别草稿」时笔往往已经离开纸面。其余动作仍只在笔位于画布范围内时接管，
-        // 免得把聊天输入框里的 ⌘Z 抢走。
-        if !Self.isPadSequenceKey(event) {
-            let p = convert(win.mouseLocationOutsideOfEventStream, from: nil)
-            guard bounds.contains(p) else { return false }
-        }
-        guard let model else { return true }
+        // 免得把对话输入框里的 ⌘Z 抢走。
+        guard PadKeyBindings.isVirtual(combo) || penOverCanvas() else { return false }
+        run(action)
+        return true
+    }
+
+    private func run(_ action: TabletAction) {
+        guard let model else { return }
         switch action {
         case .undo: model.undo()
         case .redo: model.redo()
@@ -225,39 +271,41 @@ final class ScratchInputNSView: NSView {
         case .cycleInk: model.cycleInk()
         case .silenced: break // 只吞事件，不做动作
         }
-        return true
     }
 
-    /// 板子顺序位用的键：⌃⌥1..6 / ⌘⌥1..6，或 F13..F18（真实键盘上不存在，误触概率为零）。
-    /// 前 6 颗键依次是 画笔 / 橡皮 / 撤销 / 清空 / 切换墨色 / 识别草稿，后面的键不接管。
-    private static func isPadSequenceKey(_ event: NSEvent) -> Bool {
-        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        guard let key = keyToken(of: event) else { return false }
-        if isVirtualPadKey(key) { return true }
-        let hasCmdOrCtrl = flags.contains(.command) || flags.contains(.control)
-        guard flags.contains(.option), hasCmdOrCtrl, let n = Int(key), (1...6).contains(n) else {
-            return false
+    private static func tabletAction(for action: PadAction) -> TabletAction? {
+        switch action {
+        case .pen: return .pen
+        case .eraser: return .eraser
+        case .undo: return .undo
+        case .clear: return .clear
+        case .cycleInk: return .cycleInk
+        case .recognize: return .recognize
+        case .unassigned: return nil
         }
-        return true
     }
 
-    private static func isVirtualPadKey(_ key: String) -> Bool {
-        guard key.hasPrefix("f"), let n = Int(key.dropFirst()) else { return false }
-        return (13...18).contains(n)
+    /// 数位板按键 → 动作。**用户录制过的绑定优先**（实测出来的组合才是权威），
+    /// 没录过才落回内置别名表。
+    private static func tabletAction(forCombo combo: String) -> TabletAction? {
+        if let bound = PadKeyBindings.shared.binding(forCombo: combo) {
+            return tabletAction(for: bound.action)
+        }
+        return builtinAction(forCombo: combo)
     }
 
-    /// 数位板按键 → 动作。
+    /// 内置别名表：没录制过时的默认约定。
     /// ⌘Z / ⌃Z 撤销，⌘⇧Z / ⌘Y 重做，⌘1/⌘2 画笔橡皮，⇧⌘K 清空，⌘↩ 识别草稿；
     /// 裸字母 B / E 只在笔停在画布上时生效（绘图软件的老习惯）。
     /// 另有一组「板子顺序位」：前 6 颗键依次 = 画笔、橡皮、撤销、清空、切换墨色、
     /// 识别草稿（与 Dock 从左到右一致，三个色点算一个动作），用 ⌃⌥1..6 或 F13..F18 表达。
-    private static func tabletAction(for event: NSEvent) -> TabletAction? {
-        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        let hasCmd = flags.contains(.command)
-        let hasCtrl = flags.contains(.control)
-        let shift = flags.contains(.shift)
-        let alt = flags.contains(.option)
-        guard let key = keyToken(of: event) else { return nil }
+    private static func builtinAction(forCombo combo: String) -> TabletAction? {
+        let parts = combo.split(separator: "+").map(String.init)
+        guard let key = parts.last else { return nil }
+        let hasCmd = parts.contains("meta")
+        let hasCtrl = parts.contains("ctrl")
+        let shift = parts.contains("shift")
+        let alt = parts.contains("alt")
 
         // 板子顺序位（必须放在「⌥+字母走输入法」那条之前：⌃⌥数字 不是输入法路径）
         if alt, hasCmd || hasCtrl, let n = Int(key), (1...6).contains(n) {
@@ -274,7 +322,7 @@ final class ScratchInputNSView: NSView {
             case "2": return .eraser
             case "k": return shift ? .clear : nil // 不接裸 ⌘K / Delete，误触代价太大
             case "return": return .recognize
-            // ⌘O / ⌃O：驱动里的「打开」默认档。这个 App 没有"打开文件"这件事可做，
+            // ⌘O / ⌃O：驱动里的「打开」默认档。这个 App 没有「打开文件」这件事可做，
             // 吞掉它，别让系统去弹 NSOpenPanel。
             case "o": return .silenced
             default: return nil
@@ -291,37 +339,6 @@ final class ScratchInputNSView: NSView {
         case "f16": return .clear
         case "f17": return .cycleInk
         case "f18": return .recognize
-        default: return nil
-        }
-    }
-
-    /// 归一化按键：优先字符（区分布局），个别驱动只送虚拟键码时用 keyCode 兜底。
-    /// keyCode 6/16/11/14/40/18/19/31 = Z / Y / B / E / K / 1 / 2 / O（ANSI）。
-    /// F13..F20 的 keyCode 与 Windows 不同（105/107/113/106/64/79/80/90），而且
-    /// charactersIgnoringModifiers 对功能键返回的是私有区字符，所以必须先按 keyCode 认。
-    private static func keyToken(of event: NSEvent) -> String? {
-        switch event.keyCode {
-        case 36, 76: return "return" // Return / 小键盘 Enter
-        case 105: return "f13"
-        case 107: return "f14"
-        case 113: return "f15"
-        case 106: return "f16"
-        case 64: return "f17"
-        case 79: return "f18"
-        case 80: return "f19"
-        case 90: return "f20"
-        default: break
-        }
-        if let s = event.charactersIgnoringModifiers?.lowercased(), !s.isEmpty { return s }
-        switch event.keyCode {
-        case 6: return "z"
-        case 16: return "y"
-        case 11: return "b"
-        case 14: return "e"
-        case 40: return "k"
-        case 18: return "1"
-        case 19: return "2"
-        case 31: return "o"
         default: return nil
         }
     }
