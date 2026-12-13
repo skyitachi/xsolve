@@ -1,0 +1,20 @@
+frontend/styles.css
+  h_5a1c62fd74efa2 285-289,299,302-306,308,312-314
+frontend/sw.js
+  h_5a1c62fd74efa2 14
+macos/Sources/XsolveMac/Core/ToolsProbe.swift
+  h_5a1c62fd74efa2 63-65,67-72
+macos/Sources/XsolveMac/Features/Tutor/TutorView.swift
+  h_5a1c62fd74efa2 28-77,81-84,86,92,96,227-230,235,256,269-270,272,278-282,285-289,291-294,296-302,304-312
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9ebb86364226e54b3e7822e5d6b36f7bc6e50ff5",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
