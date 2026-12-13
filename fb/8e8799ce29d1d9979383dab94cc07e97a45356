@@ -1,0 +1,26 @@
+macos/Sources/XsolveMac/App.swift
+  h_5a1c62fd74efa2 169-170
+macos/Sources/XsolveMac/Core/PadKeyBindings.swift
+  h_5a1c62fd74efa2 1-398
+macos/Sources/XsolveMac/Core/PadKeyProbe.swift
+  h_5a1c62fd74efa2 1-225
+macos/Sources/XsolveMac/Core/PadKeyRecorder.swift
+  h_5a1c62fd74efa2 1-196
+macos/Sources/XsolveMac/Features/Tutor/PadKeysDialog.swift
+  h_5a1c62fd74efa2 1-194
+macos/Sources/XsolveMac/Features/Tutor/ScratchInputView.swift
+  h_5a1c62fd74efa2 178-181,186,188-192,200-231,246-249,254,256-263,276-284,288-294,297,302-308,325
+macos/Sources/XsolveMac/Features/Tutor/TutorView.swift
+  h_5a1c62fd74efa2 19-20,120-123,190-191
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fb8e8799ce29d1d9979383dab94cc07e97a45356",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
