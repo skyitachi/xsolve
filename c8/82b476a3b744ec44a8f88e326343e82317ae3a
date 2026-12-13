@@ -1,0 +1,26 @@
+frontend/app.js
+  h_5a1c62fd74efa2 281-304,312,314-315,331-343,347-349
+frontend/js/scratch.js
+  h_5a1c62fd74efa2 496,498-500,502-505
+frontend/sw.js
+  h_5a1c62fd74efa2 14-15
+macos/Sources/XsolveMac/App.swift
+  h_5a1c62fd74efa2 167-168
+macos/Sources/XsolveMac/Core/ScaleProbe.swift
+  h_5a1c62fd74efa2 1-156
+macos/Sources/XsolveMac/Features/Tutor/TutorState.swift
+  h_5a1c62fd74efa2 759-762,769-770,775,793,802-803,1310-1377
+macos/Sources/XsolveMac/Features/Tutor/TutorView.swift
+  h_5a1c62fd74efa2 89-91,110-114,124-126,135-137,627-631,633
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c882b476a3b744ec44a8f88e326343e82317ae3a",
+  "prompts": {},
+  "humans": {
+    "h_5a1c62fd74efa2": {
+      "author": "skyitachi <skbysp@gmail.com>"
+    }
+  }
+}
