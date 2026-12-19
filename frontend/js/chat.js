@@ -2,6 +2,9 @@
 var elChatLog = $("#chat-log");
 var elChatSend = $("#chat-send");
 
+// 当前会话已渲染/已加载的草稿识别对象缓存（键为识别记录 id）
+var _scratchRecCache = Object.create(null);
+
 // ========== 消息渲染 ==========
 function addUserMsg(text, imageDataUrl) {
   const div = document.createElement("div");
@@ -267,6 +270,13 @@ function sessionScopeBody(extra) {
   return body;
 }
 
+// 以服务端返回的 mode 为准同步会话记录、账号偏好与模式 UI
+function syncServerMode(mode) {
+  if (!mode) return;
+  if (typeof saveModeForUser === "function") saveModeForUser(mode);
+  if (typeof setModeUI === "function") setModeUI(mode, { persist: false });
+}
+
 async function createSession(mode = state.mode || "student") {
   const resp = await fetch("/api/session", {
     method: "POST",
@@ -278,6 +288,7 @@ async function createSession(mode = state.mode || "student") {
   state.sessionId = data.id;
   state.mode = data.mode || mode;
   saveSessionId(data.id, state.mode);
+  syncServerMode(data.mode);
   return data;
 }
 
@@ -290,6 +301,7 @@ async function restoreSession(sid) {
   state.sessionId = data.id;
   state.mode = data.mode || state.mode;
   saveSessionId(data.id, state.mode);
+  syncServerMode(data.mode);
   return data;
 }
 
@@ -299,10 +311,17 @@ async function loadSessionHistory(sid) {
     const resp = await fetch(`/api/session/${sid}/history`);
     if (!resp.ok) return;
     const data = await resp.json();
+    // 回放完整历史前重置识别缓存，避免切换会话/清空历史后残留旧记录
+    _scratchRecCache = Object.create(null);
     if (data.turns && data.turns.length > 0) {
       for (const turn of data.turns) {
         if (turn.userMessage) {
           addUserMsg(turn.userMessage);
+        }
+        if (Array.isArray(turn.scratchRecognitions) && turn.scratchRecognitions.length > 0) {
+          for (const rec of turn.scratchRecognitions) {
+            if (rec && rec.id) addScratchRecognitionCard(rec);
+          }
         }
         if (turn.aiMessage) {
           addAiMsg(turn.aiMessage);
@@ -340,6 +359,7 @@ async function newChatOverride() {
   state.sessionId = data.id;
   state.mode = data.mode || state.mode;
   saveSessionId(data.id, state.mode);
+  syncServerMode(data.mode);
   return data;
 }
 
@@ -692,6 +712,351 @@ function prettyToolName(name) {
   return TOOL_LABELS[short] || "🔧 " + short;
 }
 
+// ========== 草稿识别结果卡片 / 图片预览 / 用户反馈 ==========
+function _scratchConfidenceMeta(confidence) {
+  if (confidence === "high") return { cls: "conf-high", label: "高置信度" };
+  if (confidence === "low") return { cls: "conf-low", label: "低置信度" };
+  return { cls: "conf-medium", label: "中置信度" };
+}
+
+function _scratchFmtElapsed(ms) {
+  const n = Number(ms) || 0;
+  return n >= 1000 ? (n / 1000).toFixed(1) + "s" : Math.round(n) + "ms";
+}
+
+function _scratchFeedbackStatusText(feedback) {
+  if (feedback === "accurate") return "已标记为准确";
+  if (feedback === "inaccurate") return "已标记为错误";
+  return "识别结果是否准确？";
+}
+
+function _scratchContentText(rec) {
+  const parts = [];
+  if (rec.summary) parts.push(rec.summary);
+  if (Array.isArray(rec.expressions) && rec.expressions.length) parts.push(rec.expressions.join("；"));
+  if (rec.text && rec.text !== rec.summary) parts.push(rec.text);
+  if (rec.finalAnswer !== null && rec.finalAnswer !== undefined && String(rec.finalAnswer).trim() !== "") {
+    parts.push("草稿答案：" + rec.finalAnswer);
+  }
+  return parts.join(" · ") || rec.formattedText || "（未识别到文字）";
+}
+
+function _scratchCardEl(recId) {
+  const cards = elChatLog.querySelectorAll(".scratch-rec-card");
+  for (const card of cards) {
+    if (card.dataset.scratchRecId === recId) return card;
+  }
+  return null;
+}
+
+function _buildScratchCardContent(rec) {
+  const wrap = document.createElement("div");
+  wrap.className = "scratch-rec-content";
+  const expressions = Array.isArray(rec.expressions)
+    ? rec.expressions.filter((x) => x !== null && x !== undefined && String(x).trim() !== "")
+    : [];
+  const text = rec.text ? String(rec.text).trim() : "";
+  const summary = rec.summary ? String(rec.summary).trim() : "";
+  const hasAnswer = rec.finalAnswer !== null && rec.finalAnswer !== undefined && String(rec.finalAnswer).trim() !== "";
+
+  function addRow(tag, value) {
+    const row = document.createElement("div");
+    row.className = "scratch-rec-row";
+    const tagEl = document.createElement("span");
+    tagEl.className = "scratch-rec-tag";
+    tagEl.textContent = tag;
+    const valEl = document.createElement("span");
+    valEl.className = "scratch-rec-val";
+    valEl.textContent = value;
+    row.appendChild(tagEl);
+    row.appendChild(valEl);
+    wrap.appendChild(row);
+  }
+
+  for (const expr of expressions) addRow("算式", String(expr));
+  if (text && text !== summary) addRow("文字", text);
+  if (hasAnswer) {
+    const badge = document.createElement("div");
+    badge.className = "scratch-rec-answer";
+    badge.textContent = "草稿答案：" + String(rec.finalAnswer);
+    wrap.appendChild(badge);
+  }
+  if (summary) addRow("概述", summary);
+  if (!expressions.length && !text && !hasAnswer && !summary) {
+    const fallback = document.createElement("div");
+    fallback.className = "scratch-rec-fallback";
+    fallback.textContent = rec.formattedText || "（未识别到文字）";
+    wrap.appendChild(fallback);
+  }
+  renderMathInMsg(wrap);
+  return wrap;
+}
+
+function _setScratchCardFeedbackState(card, feedback) {
+  if (!card) return;
+  const status = card.querySelector(".scratch-fb-status");
+  if (status) status.textContent = _scratchFeedbackStatusText(feedback);
+  card.querySelectorAll(".scratch-fb-btn").forEach((btn) => {
+    const active = btn.dataset.fb === feedback;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+}
+
+function _syncScratchFeedbackUI(recId, feedback) {
+  const card = _scratchCardEl(recId);
+  if (card) _setScratchCardFeedbackState(card, feedback);
+  const dlg = document.getElementById("scratch-image-dialog");
+  if (dlg && dlg.dataset.scratchRecId === recId) {
+    const status = document.getElementById("scratch-img-fb-status");
+    if (status) status.textContent = _scratchFeedbackStatusText(feedback);
+    dlg.querySelectorAll(".scratch-fb-btn").forEach((btn) => {
+      const active = btn.dataset.fb === feedback;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+  }
+}
+
+function _setScratchBusy(recId, busy) {
+  const card = _scratchCardEl(recId);
+  if (card) card.querySelectorAll(".scratch-fb-btn").forEach((btn) => { btn.disabled = busy; });
+  const dlg = document.getElementById("scratch-image-dialog");
+  if (dlg && dlg.dataset.scratchRecId === recId) {
+    dlg.querySelectorAll(".scratch-fb-btn").forEach((btn) => { btn.disabled = busy; });
+  }
+}
+
+function addScratchRecognitionCard(rec) {
+  if (!rec || !rec.id) return null;
+  const stored = Object.assign({}, _scratchRecCache[rec.id] || {}, rec);
+  _scratchRecCache[rec.id] = stored;
+
+  const existing = _scratchCardEl(rec.id);
+  if (existing) {
+    _setScratchCardFeedbackState(existing, stored.feedback || null);
+    return existing;
+  }
+
+  const card = document.createElement("div");
+  card.className = "msg scratch-rec-card";
+  card.dataset.scratchRecId = rec.id;
+
+  // ---- 顶栏 ----
+  const head = document.createElement("div");
+  head.className = "scratch-rec-head";
+  const icon = document.createElement("span");
+  icon.className = "scratch-rec-icon";
+  icon.innerHTML = '<svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-scan"/></svg>';
+  const title = document.createElement("span");
+  title.className = "scratch-rec-title";
+  title.textContent = "草稿识别结果";
+  const confMeta = _scratchConfidenceMeta(stored.confidence);
+  const conf = document.createElement("span");
+  conf.className = "scratch-rec-conf " + confMeta.cls;
+  conf.textContent = confMeta.label;
+  const meta = document.createElement("span");
+  meta.className = "scratch-rec-meta tabular";
+  const metaParts = [];
+  if (stored.model) metaParts.push(stored.model);
+  metaParts.push(_scratchFmtElapsed(stored.elapsedMs));
+  meta.textContent = metaParts.join(" · ");
+  const previewBtn = document.createElement("button");
+  previewBtn.type = "button";
+  previewBtn.className = "scratch-preview-btn";
+  previewBtn.innerHTML = '<svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-image"/></svg><span>预览图片</span>';
+  previewBtn.addEventListener("click", () => openScratchImageDialog(rec.id));
+  head.appendChild(icon);
+  head.appendChild(title);
+  head.appendChild(conf);
+  head.appendChild(meta);
+  head.appendChild(previewBtn);
+
+  // ---- 主体：缩略图 + 结构化识别内容 ----
+  const body = document.createElement("div");
+  body.className = "scratch-rec-body";
+  const thumb = document.createElement("button");
+  thumb.type = "button";
+  thumb.className = "scratch-rec-thumb";
+  thumb.title = "点击预览传入识别的原图";
+  thumb.addEventListener("click", () => openScratchImageDialog(rec.id));
+  const img = document.createElement("img");
+  img.src = stored.imageUrl || `/api/scratch-recognitions/${encodeURIComponent(rec.id)}/image`;
+  img.alt = "草稿识别传入图片";
+  img.loading = "lazy";
+  thumb.appendChild(img);
+  body.appendChild(thumb);
+  body.appendChild(_buildScratchCardContent(stored));
+
+  // ---- 底栏反馈区 ----
+  const foot = document.createElement("div");
+  foot.className = "scratch-rec-foot";
+  const status = document.createElement("span");
+  status.className = "scratch-fb-status";
+  const actions = document.createElement("span");
+  actions.className = "scratch-fb-actions";
+  const accBtn = document.createElement("button");
+  accBtn.type = "button";
+  accBtn.className = "scratch-fb-btn accurate";
+  accBtn.dataset.fb = "accurate";
+  accBtn.innerHTML = '<svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-thumb-up"/></svg><span>准确</span>';
+  accBtn.addEventListener("click", () => submitScratchFeedback(rec.id, "accurate"));
+  const inaccBtn = document.createElement("button");
+  inaccBtn.type = "button";
+  inaccBtn.className = "scratch-fb-btn inaccurate";
+  inaccBtn.dataset.fb = "inaccurate";
+  inaccBtn.innerHTML = '<svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-thumb-down"/></svg><span>错误</span>';
+  inaccBtn.addEventListener("click", () => submitScratchFeedback(rec.id, "inaccurate"));
+  actions.appendChild(accBtn);
+  actions.appendChild(inaccBtn);
+  foot.appendChild(status);
+  foot.appendChild(actions);
+
+  card.appendChild(head);
+  card.appendChild(body);
+  card.appendChild(foot);
+  elChatLog.appendChild(card);
+  _setScratchCardFeedbackState(card, stored.feedback || null);
+  scrollChat();
+  return card;
+}
+
+async function submitScratchFeedback(recId, targetFeedback) {
+  const rec = _scratchRecCache[recId];
+  if (!rec) return;
+  const prevFeedback = rec.feedback || null;
+  const nextValue = prevFeedback === targetFeedback ? null : targetFeedback;
+
+  // 乐观更新聊天卡片与预览弹窗
+  rec.feedback = nextValue;
+  _syncScratchFeedbackUI(recId, nextValue);
+  _setScratchBusy(recId, true);
+
+  try {
+    const resp = await fetch(`/api/scratch-recognitions/${encodeURIComponent(recId)}/feedback`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ feedback: nextValue }),
+    });
+    if (!resp.ok) {
+      let msg = `HTTP ${resp.status}`;
+      try {
+        const j = await resp.json();
+        if (j && j.error) msg = j.error;
+      } catch { /* ignore */ }
+      throw new Error(msg);
+    }
+    const data = await resp.json();
+    if (data && data.recognition) {
+      Object.assign(rec, data.recognition);
+      _scratchRecCache[recId] = rec;
+    } else {
+      rec.feedback = nextValue;
+    }
+    _syncScratchFeedbackUI(recId, rec.feedback || null);
+  } catch (e) {
+    rec.feedback = prevFeedback;
+    _syncScratchFeedbackUI(recId, prevFeedback);
+    addErrorMsg("反馈提交失败：" + (e && e.message ? e.message : "网络错误"));
+  } finally {
+    _setScratchBusy(recId, false);
+  }
+}
+
+function _buildScratchOcrText(rec) {
+  const lines = [];
+  if (Array.isArray(rec.expressions) && rec.expressions.length) lines.push("算式：" + rec.expressions.join("；"));
+  if (rec.text) lines.push("文字：" + rec.text);
+  if (rec.finalAnswer !== null && rec.finalAnswer !== undefined && String(rec.finalAnswer).trim() !== "") {
+    lines.push("草稿答案：" + rec.finalAnswer);
+  }
+  if (rec.summary) lines.push("概述：" + rec.summary);
+  if (!lines.length && rec.formattedText) lines.push(rec.formattedText);
+  return lines.join("\n") || "（未识别到文字）";
+}
+
+function _scratchDialogMeta(rec, naturalW, naturalH) {
+  const parts = [];
+  if (rec.model) parts.push(rec.model);
+  parts.push(_scratchFmtElapsed(rec.elapsedMs));
+  if (rec.strokes) parts.push(rec.strokes + " 笔");
+  if (naturalW && naturalH) parts.push(`${naturalW} × ${naturalH} px`);
+  return parts.join(" · ");
+}
+
+function openScratchImageDialog(recId) {
+  const rec = _scratchRecCache[recId];
+  if (!rec) return;
+  const dlg = document.getElementById("scratch-image-dialog");
+  if (!dlg) return;
+  dlg.dataset.scratchRecId = recId;
+  dlg.classList.remove("zoomed");
+
+  const zoomBtn = document.getElementById("scratch-img-zoom");
+  if (zoomBtn) {
+    zoomBtn.textContent = "原始大小";
+    zoomBtn.setAttribute("aria-pressed", "false");
+  }
+  const metaEl = document.getElementById("scratch-img-meta");
+  if (metaEl) metaEl.textContent = _scratchDialogMeta(rec, 0, 0);
+  const ocrEl = document.getElementById("scratch-img-ocr");
+  if (ocrEl) ocrEl.textContent = _buildScratchOcrText(rec);
+  const status = document.getElementById("scratch-img-fb-status");
+  if (status) status.textContent = _scratchFeedbackStatusText(rec.feedback || null);
+  dlg.querySelectorAll(".scratch-fb-btn").forEach((btn) => {
+    const active = btn.dataset.fb === (rec.feedback || null);
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+    btn.disabled = false;
+  });
+
+  const img = document.getElementById("scratch-img-preview");
+  if (img) {
+    img.onload = function () {
+      if (metaEl) metaEl.textContent = _scratchDialogMeta(rec, img.naturalWidth, img.naturalHeight);
+    };
+    img.src = rec.imageUrl || `/api/scratch-recognitions/${encodeURIComponent(recId)}/image`;
+    if (img.complete && img.naturalWidth && metaEl) {
+      metaEl.textContent = _scratchDialogMeta(rec, img.naturalWidth, img.naturalHeight);
+    }
+  }
+  if (typeof dlg.showModal === "function") {
+    if (!dlg.open) dlg.showModal();
+  } else if (typeof dlg.show === "function") {
+    dlg.show();
+  }
+}
+
+(function initScratchRecognitionUi() {
+  const dlg = document.getElementById("scratch-image-dialog");
+  if (!dlg) return;
+  const closeBtn = document.getElementById("scratch-img-close");
+  if (closeBtn) closeBtn.addEventListener("click", () => { try { dlg.close(); } catch { /* ignore */ } });
+  dlg.addEventListener("click", (e) => {
+    if (e.target === dlg) { try { dlg.close(); } catch { /* ignore */ } }
+  });
+  const zoomBtn = document.getElementById("scratch-img-zoom");
+  if (zoomBtn) {
+    zoomBtn.addEventListener("click", () => {
+      const zoomed = dlg.classList.toggle("zoomed");
+      zoomBtn.textContent = zoomed ? "适应窗口" : "原始大小";
+      zoomBtn.setAttribute("aria-pressed", zoomed ? "true" : "false");
+    });
+  }
+  dlg.querySelectorAll(".scratch-fb-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const recId = dlg.dataset.scratchRecId;
+      if (recId) submitScratchFeedback(recId, btn.dataset.fb);
+    });
+  });
+  dlg.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && dlg.open) {
+      e.preventDefault();
+      try { dlg.close(); } catch { /* ignore */ }
+    }
+  });
+})();
+
 // ========== UI 事件处理（来自后端）==========
 function handleUiEvent(ev) {
   if (ev.type === "set_problem") {
@@ -740,7 +1105,14 @@ function handleUiEvent(ev) {
       AiStatus.tick("正在识别草稿…", "thinking");
     }
   } else if (ev.type === "scratch_recognition_done") {
-    AiStatus.tick("草稿识别完成，AI 分析中…", "thinking");
+    if (ev.failed) {
+      AiStatus.tick("草稿识别失败，AI 分析中…", "thinking");
+    } else {
+      AiStatus.tick("草稿识别完成，AI 分析中…", "thinking");
+      if (ev.recognition && ev.recognition.id) {
+        addScratchRecognitionCard(ev.recognition);
+      }
+    }
   } else if (ev.type === "diagram_generated") {
     showDiagramCard(ev.url, ev.title);
   }
@@ -880,7 +1252,14 @@ function submitAnswer() {
   // 不锚定的话「切题后再提交」会判到上一题。
   const cp = state.problems[state.idx];
   const anchor = cp ? `（当前题目 id 是 ${cp.id}，请只按这道题判答，不要用历史里的其它题目 id）` : "";
-  // 直接交给 agent 评判，由 AI 用工具判答 + 鼓励
+  // 直接交给 agent 评判，由 AI 用工具判答 + 鼓励（家长模式给出标准答案与错因分析）
+  if (state.mode === "parent") {
+    addUserMsg(`孩子的答案是：${userAns}`);
+    runTurn(
+      `请用工具 check_answer 判断孩子的答案"${userAns}"是否正确${anchor}，然后记录到历史；如果做错了，请直接告诉我正确答案、分析孩子可能的错因，并建议我如何用提问引导他订正。`,
+    );
+    return;
+  }
   addUserMsg(`我的答案是：${userAns}`);
   runTurn(
     `请用工具 check_answer 判断我的答案"${userAns}"是否正确${anchor}，然后记录到我的历史，并给我反馈。如果错了请给我提示，不要直接告诉我答案。`,

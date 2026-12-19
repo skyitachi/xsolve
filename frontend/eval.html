@@ -169,9 +169,212 @@ tbody tr:hover { background: var(--surface-2); }
   .dim-grid { grid-template-columns: 1fr; }
   .summary-card .value { font-size: 1.25rem; }
 }
+
+/* ========== 草稿识别效果追踪 ========== */
+#scratchEvalSection { margin-bottom: 22px; }
+#scratchEvalSection .filter-bar { margin-bottom: 12px; }
+.scratch-eval-table-wrap {
+  background: var(--surface);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  box-shadow: var(--shadow-panel);
+  margin-bottom: 12px;
+  overflow-x: auto;
+}
+.scratch-eval-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.scratch-eval-table th, .scratch-eval-table td {
+  padding: 8px 10px;
+  text-align: center;
+  border: 1px solid var(--line);
+  vertical-align: middle;
+}
+.scratch-eval-table th { background: var(--surface-2); font-weight: 600; color: var(--text-2); white-space: nowrap; }
+.scratch-eval-table td:first-child { width: 68px; }
+.scratch-col-content { text-align: left; min-width: 180px; max-width: 320px; color: var(--text); line-height: 1.55; word-break: break-word; }
+.scratch-eval-sub { font-size: 11px; color: var(--text-3); margin-top: 2px; white-space: nowrap; }
+.scratch-eval-thumb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 42px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--paper);
+  cursor: pointer;
+  transition: border-color .15s var(--ease), box-shadow .15s var(--ease), transform .12s var(--ease);
+}
+.scratch-eval-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.scratch-eval-thumb:hover { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.scratch-eval-thumb:active { transform: scale(.97); }
+.scratch-eval-conf, .scratch-fb-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.scratch-eval-conf.conf-high { background: var(--ok-soft); color: var(--ok); }
+.scratch-eval-conf.conf-medium { background: var(--warn-soft); color: var(--warn); }
+.scratch-eval-conf.conf-low { background: var(--danger-soft); color: var(--danger); }
+.scratch-fb-badge.accurate { background: var(--ok-soft); color: var(--ok); }
+.scratch-fb-badge.inaccurate { background: var(--danger-soft); color: var(--danger); }
+.scratch-fb-badge.unrated { background: var(--surface-3); color: var(--text-3); }
+.scratch-eval-actions { display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; }
+.scratch-eval-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .15s var(--ease), border-color .15s var(--ease),
+              color .15s var(--ease), transform .12s var(--ease);
+}
+.scratch-eval-btn:hover { background: var(--surface-3); color: var(--text); }
+.scratch-eval-btn:active { transform: scale(.97); }
+.scratch-eval-btn:disabled { opacity: .55; cursor: not-allowed; transform: none; }
+.scratch-eval-btn.accurate.active { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); font-weight: 600; }
+.scratch-eval-btn.inaccurate.active { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); font-weight: 600; }
+.scratch-eval-cards { display: none; }
+.scratch-eval-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-sm);
+}
+.scratch-eval-card-head { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.scratch-eval-card-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 12px;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+.scratch-eval-card-content { font-size: 12.5px; color: var(--text); line-height: 1.6; word-break: break-word; }
+.scratch-eval-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+.eval-scratch-dialog {
+  min-width: 0;
+  width: min(92vw, 860px);
+  max-width: 92vw;
+  max-height: 90dvh;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+.eval-scratch-dialog[open] { display: flex; flex-direction: column; }
+.eval-scratch-dialog-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  min-width: 0;
+}
+.eval-scratch-dialog-title { font-size: 14px; font-weight: 650; color: var(--text); white-space: nowrap; }
+.eval-scratch-dialog-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.eval-scratch-dialog-close {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background .15s var(--ease), color .15s var(--ease),
+              border-color .15s var(--ease), transform .12s var(--ease);
+}
+.eval-scratch-dialog-close:hover { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
+.eval-scratch-dialog-close:active { transform: scale(.97); }
+.eval-scratch-dialog-stage {
+  flex: 1 1 auto;
+  min-height: 140px;
+  max-height: 72dvh;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  background: var(--paper);
+}
+.eval-scratch-dialog-stage img {
+  display: block;
+  max-width: 100%;
+  max-height: 64dvh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+@media (max-width: 768px) {
+  .scratch-eval-table-wrap { display: none; }
+  .scratch-eval-cards { display: block; }
+  .scratch-eval-btn { min-height: 36px; height: 36px; padding: 0 11px; font-size: 13px; }
+  .scratch-eval-thumb { width: 64px; height: 50px; }
+  .eval-scratch-dialog {
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+    max-height: 90dvh;
+    border-radius: var(--r-lg);
+  }
+  .eval-scratch-dialog-head { padding: 10px 12px; }
+  .eval-scratch-dialog-stage { padding: 10px; max-height: 70dvh; }
+}
 </style>
 </head>
 <body data-acl-page="admin.eval">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-thumb-up" viewBox="0 0 24 24"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></symbol>
+    <symbol id="i-thumb-down" viewBox="0 0 24 24"><path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  </defs>
+</svg>
 <div class="container">
   <header>
     <div>
@@ -241,6 +444,49 @@ tbody tr:hover { background: var(--surface-2); }
     <div id="pvTableWrap" class="pv-table-wrap"><div class="loading">加载中...</div></div>
   </div>
 
+  <!-- 草稿识别效果追踪 -->
+  <div id="scratchEvalSection">
+    <h2>草稿识别效果追踪</h2>
+    <div id="scratchSummaryGrid" class="summary-grid">
+      <div class="summary-card"><div class="label">加载中...</div></div>
+    </div>
+    <div id="scratchModelWrap" class="pv-table-wrap"><div class="loading">加载中...</div></div>
+    <div class="filter-bar scratch-eval-filter">
+      <select id="scratchFeedbackFilter" onchange="scratchEvalPage=1;loadScratchEval()">
+        <option value="all">全部反馈</option>
+        <option value="accurate">准确</option>
+        <option value="inaccurate">错误</option>
+        <option value="unrated">未标注</option>
+      </select>
+      <select id="scratchModelFilter" onchange="scratchEvalPage=1;loadScratchEval()">
+        <option value="">全部模型</option>
+      </select>
+      <button type="button" onclick="loadScratchEval()">刷新</button>
+    </div>
+    <div id="scratchListWrap" class="scratch-eval-table-wrap">
+      <table class="scratch-eval-table">
+        <thead>
+          <tr>
+            <th>图片</th>
+            <th>时间</th>
+            <th>模型 / 耗时</th>
+            <th>置信度</th>
+            <th>识别内容</th>
+            <th>反馈</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="scratchListBody">
+          <tr><td colspan="7" class="loading">加载中...</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div id="scratchCards" class="scratch-eval-cards">
+      <div class="loading">加载中...</div>
+    </div>
+    <div id="scratchPagination" class="pagination"></div>
+  </div>
+
   <h2>Turn 列表 <span id="turnPageInfo" style="font-size:13px;color:#6b6b80;font-weight:400;"></span></h2>
   <div class="turn-table-wrap">
     <table>
@@ -268,6 +514,19 @@ tbody tr:hover { background: var(--surface-2); }
   </div>
   <div id="pagination" class="pagination"></div>
 </div>
+
+<dialog id="eval-scratch-img-dialog" class="eval-scratch-dialog">
+  <div class="eval-scratch-dialog-head">
+    <span class="eval-scratch-dialog-title">草稿识别传入图片</span>
+    <span id="eval-scratch-img-meta" class="eval-scratch-dialog-meta tabular"></span>
+    <button type="button" id="eval-scratch-img-close" class="eval-scratch-dialog-close" aria-label="关闭">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-x"/></svg>
+    </button>
+  </div>
+  <div class="eval-scratch-dialog-stage">
+    <img id="eval-scratch-img-preview" alt="草稿识别传入图片" />
+  </div>
+</dialog>
 
 <script>
 const DIMENSIONS = {
@@ -837,13 +1096,348 @@ function toggleCardDetail(i) {
   if (toggle) toggle.textContent = el.classList.contains('open') ? '收起详情 ▴' : '展开详情 ▾';
 }
 
+// ========== 草稿识别效果追踪 ==========
+let scratchEvalPage = 1;
+let scratchEvalPageSize = 20;
+let scratchItemsById = {};
+
+function escHtml(v) {
+  return String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+}
+
+function fmtDuration(ms) {
+  const n = Number(ms) || 0;
+  return n >= 1000 ? (n / 1000).toFixed(1) + 's' : Math.round(n) + 'ms';
+}
+
+function scratchConfMeta(confidence) {
+  if (confidence === 'high') return { key: 'high', label: '高置信度' };
+  if (confidence === 'low') return { key: 'low', label: '低置信度' };
+  return { key: 'medium', label: '中置信度' };
+}
+
+function scratchContentText(it) {
+  const parts = [];
+  if (it.summary) parts.push(String(it.summary));
+  if (Array.isArray(it.expressions) && it.expressions.length) parts.push(it.expressions.join('；'));
+  if (it.text && it.text !== it.summary) parts.push(String(it.text));
+  if (it.finalAnswer !== null && it.finalAnswer !== undefined && String(it.finalAnswer).trim() !== '') {
+    parts.push('答案：' + it.finalAnswer);
+  }
+  return parts.join(' · ') || it.formattedText || '（未识别到文字）';
+}
+
+function scratchFeedbackBadge(feedback) {
+  if (feedback === 'accurate') return '<span class="scratch-fb-badge accurate">准确</span>';
+  if (feedback === 'inaccurate') return '<span class="scratch-fb-badge inaccurate">错误</span>';
+  return '<span class="scratch-fb-badge unrated">未标注</span>';
+}
+
+function scratchActionButtons(it) {
+  const accActive = it.feedback === 'accurate' ? ' active' : '';
+  const inaccActive = it.feedback === 'inaccurate' ? ' active' : '';
+  const id = escHtml(it.id);
+  return `<span class="scratch-eval-actions">
+    <button type="button" class="scratch-eval-btn accurate${accActive}" data-scratch-fb data-rec-id="${id}" data-fb="accurate" aria-pressed="${it.feedback === 'accurate'}"><svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-thumb-up"/></svg><span>准确</span></button>
+    <button type="button" class="scratch-eval-btn inaccurate${inaccActive}" data-scratch-fb data-rec-id="${id}" data-fb="inaccurate" aria-pressed="${it.feedback === 'inaccurate'}"><svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-thumb-down"/></svg><span>错误</span></button>
+  </span>`;
+}
+
+function renderScratchSummary(summary) {
+  const total = Number(summary.total) || 0;
+  const rated = Number(summary.rated) || 0;
+  const accurate = Number(summary.accurate) || 0;
+  const ratedPct = total > 0 ? Math.round(rated / total * 100) : 0;
+  const rate = summary.accuracy_rate !== null && summary.accuracy_rate !== undefined
+    ? Math.round(Number(summary.accuracy_rate) * 100) + '%'
+    : '-';
+  document.getElementById('scratchSummaryGrid').innerHTML = `
+    <div class="summary-card">
+      <div class="label">总识别次数</div>
+      <div class="value">${total}</div>
+      <div class="sub">已收集的草稿识别样本</div>
+    </div>
+    <div class="summary-card">
+      <div class="label">已标注数</div>
+      <div class="value">${rated}</div>
+      <div class="sub">标注率 ${ratedPct}%</div>
+    </div>
+    <div class="summary-card">
+      <div class="label">识别准确率</div>
+      <div class="value">${rate}</div>
+      <div class="sub">${rated > 0 ? `${accurate} 准确 / ${rated} 已标注` : '暂无标注'}</div>
+    </div>
+    <div class="summary-card">
+      <div class="label">平均耗时</div>
+      <div class="value">${fmtDuration(summary.avg_elapsed_ms)}</div>
+      <div class="sub">视觉模型平均响应耗时</div>
+    </div>
+  `;
+}
+
+function renderScratchModelTable(rows) {
+  const wrap = document.getElementById('scratchModelWrap');
+  if (!Array.isArray(rows) || rows.length === 0) {
+    wrap.innerHTML = '<div class="empty">暂无模型识别数据</div>';
+    return;
+  }
+  const body = rows.map((m) => {
+    const rate = m.accuracy_rate !== null && m.accuracy_rate !== undefined
+      ? Math.round(Number(m.accuracy_rate) * 100) + '%'
+      : '-';
+    return `<tr>
+      <td>${escHtml(m.model || '(未记录模型)')}</td>
+      <td>${Number(m.total) || 0}</td>
+      <td>${Number(m.rated) || 0}</td>
+      <td>${Number(m.accurate) || 0}</td>
+      <td>${Number(m.inaccurate) || 0}</td>
+      <td>${rate}</td>
+      <td>${fmtDuration(m.avg_elapsed_ms)}</td>
+    </tr>`;
+  }).join('');
+  wrap.innerHTML = `<table class="scratch-eval-table">
+    <thead>
+      <tr>
+        <th>模型</th>
+        <th>识别次数</th>
+        <th>已标注</th>
+        <th>准确</th>
+        <th>错误</th>
+        <th>准确率</th>
+        <th>平均耗时</th>
+      </tr>
+    </thead>
+    <tbody>${body}</tbody>
+  </table>`;
+}
+
+function renderScratchList(data) {
+  const items = Array.isArray(data.items) ? data.items : [];
+  const tbody = document.getElementById('scratchListBody');
+  const cards = document.getElementById('scratchCards');
+  scratchItemsById = {};
+  for (const it of items) scratchItemsById[it.id] = it;
+
+  if (items.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="7" class="empty">暂无草稿识别记录</td></tr>';
+    cards.innerHTML = '<div class="empty">暂无草稿识别记录</div>';
+    return;
+  }
+
+  tbody.innerHTML = items.map((it) => {
+    const conf = scratchConfMeta(it.confidence);
+    const imgUrl = it.imageUrl || `/api/scratch-recognitions/${encodeURIComponent(it.id)}/image`;
+    const id = escHtml(it.id);
+    return `<tr>
+      <td><button type="button" class="scratch-eval-thumb" data-scratch-preview data-rec-id="${id}" title="点击查看高清图片"><img src="${escHtml(imgUrl)}" alt="草稿识别传入图片" loading="lazy" /></button></td>
+      <td>${it.createdAt ? fmtTime(it.createdAt) : '-'}</td>
+      <td>
+        <div>${escHtml(it.model || '-')}</div>
+        <div class="scratch-eval-sub">${it.source === 'auto' ? '自动' : '手动'} · ${fmtDuration(it.elapsedMs)}</div>
+      </td>
+      <td><span class="scratch-eval-conf conf-${conf.key}">${conf.label}</span></td>
+      <td class="scratch-col-content">${escHtml(scratchContentText(it))}</td>
+      <td>${scratchFeedbackBadge(it.feedback)}</td>
+      <td>${scratchActionButtons(it)}</td>
+    </tr>`;
+  }).join('');
+
+  cards.innerHTML = items.map((it) => {
+    const conf = scratchConfMeta(it.confidence);
+    const imgUrl = it.imageUrl || `/api/scratch-recognitions/${encodeURIComponent(it.id)}/image`;
+    const id = escHtml(it.id);
+    return `<div class="scratch-eval-card">
+      <div class="scratch-eval-card-head">
+        <button type="button" class="scratch-eval-thumb" data-scratch-preview data-rec-id="${id}" title="点击查看高清图片"><img src="${escHtml(imgUrl)}" alt="草稿识别传入图片" loading="lazy" /></button>
+        <div class="scratch-eval-card-meta">
+          <span>${it.createdAt ? fmtTime(it.createdAt) : '-'}</span>
+          <span>${escHtml(it.model || '-')}</span>
+          <span>${fmtDuration(it.elapsedMs)}</span>
+          <span class="scratch-eval-conf conf-${conf.key}">${conf.label}</span>
+          <span>${it.source === 'auto' ? '自动识别' : '手动识别'}</span>
+        </div>
+      </div>
+      <div class="scratch-eval-card-content">${escHtml(scratchContentText(it))}</div>
+      <div class="scratch-eval-card-foot">
+        ${scratchFeedbackBadge(it.feedback)}
+        ${scratchActionButtons(it)}
+      </div>
+    </div>`;
+  }).join('');
+
+  const sectionEl = document.getElementById('scratchEvalSection');
+  sectionEl.querySelectorAll('[data-scratch-preview]').forEach((btn) => {
+    btn.addEventListener('click', () => openEvalScratchImage(btn.dataset.recId));
+  });
+  sectionEl.querySelectorAll('[data-scratch-fb]').forEach((btn) => {
+    btn.addEventListener('click', () => markScratchFeedback(btn.dataset.recId, btn.dataset.fb));
+  });
+}
+
+function renderScratchPagination(data) {
+  const el = document.getElementById('scratchPagination');
+  const total = Number(data.total) || 0;
+  const totalPages = Number(data.totalPages) || 1;
+  const page = Number(data.page) || 1;
+  if (total === 0) {
+    el.innerHTML = '';
+    return;
+  }
+  const pages = [];
+  for (let i = 1; i <= totalPages; i++) {
+    if (i === 1 || i === totalPages || (i >= page - 2 && i <= page + 2)) {
+      pages.push(i);
+    } else if (pages[pages.length - 1] !== '...') {
+      pages.push('...');
+    }
+  }
+  let html = `<button type="button" onclick="scratchGoPage(${page - 1})" ${page <= 1 ? 'disabled' : ''}>‹ 上一页</button>`;
+  for (const p of pages) {
+    if (p === '...') html += '<span class="page-info">...</span>';
+    else html += `<button type="button" onclick="scratchGoPage(${p})" class="${p === page ? 'active' : ''}">${p}</button>`;
+  }
+  html += `<button type="button" onclick="scratchGoPage(${page + 1})" ${page >= totalPages ? 'disabled' : ''}>下一页 ›</button>`;
+  html += `<span class="page-info">${total} 条</span>`;
+  html += `<select onchange="scratchEvalPageSize=parseInt(this.value,10);scratchEvalPage=1;loadScratchEval()">`;
+  for (const s of [10, 20, 50, 100]) {
+    html += `<option value="${s}" ${s === scratchEvalPageSize ? 'selected' : ''}>${s}/页</option>`;
+  }
+  html += '</select>';
+  el.innerHTML = html;
+}
+
+function scratchGoPage(page) {
+  if (page < 1) return;
+  scratchEvalPage = page;
+  loadScratchEval();
+}
+
+function setScratchButtonsDisabled(recId, disabled) {
+  document.querySelectorAll('[data-scratch-fb]').forEach((btn) => {
+    if (btn.dataset.recId === recId) btn.disabled = disabled;
+  });
+}
+
+async function markScratchFeedback(recId, targetFeedback) {
+  const item = scratchItemsById[recId];
+  const prevFeedback = item ? (item.feedback || null) : null;
+  const nextValue = prevFeedback === targetFeedback ? null : targetFeedback;
+  setScratchButtonsDisabled(recId, true);
+  try {
+    const resp = await fetch(`/api/scratch-recognitions/${encodeURIComponent(recId)}/feedback`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ feedback: nextValue }),
+    });
+    if (!resp.ok) {
+      let msg = 'HTTP ' + resp.status;
+      try {
+        const j = await resp.json();
+        if (j && j.error) msg = j.error;
+      } catch { /* ignore */ }
+      throw new Error(msg);
+    }
+    await loadScratchEval();
+  } catch (e) {
+    setScratchButtonsDisabled(recId, false);
+    alert('标注失败: ' + (e && e.message ? e.message : '网络错误'));
+  }
+}
+
+function openEvalScratchImage(recId) {
+  const it = scratchItemsById[recId];
+  if (!it) return;
+  const dlg = document.getElementById('eval-scratch-img-dialog');
+  if (!dlg) return;
+  const img = document.getElementById('eval-scratch-img-preview');
+  const meta = document.getElementById('eval-scratch-img-meta');
+  const buildMeta = () => {
+    const parts = [];
+    if (it.model) parts.push(it.model);
+    parts.push(fmtDuration(it.elapsedMs));
+    if (it.strokes) parts.push(it.strokes + ' 笔');
+    if (img && img.naturalWidth && img.naturalHeight) parts.push(`${img.naturalWidth} × ${img.naturalHeight} px`);
+    return parts.join(' · ');
+  };
+  if (meta) meta.textContent = buildMeta();
+  if (img) {
+    img.onload = () => { if (meta) meta.textContent = buildMeta(); };
+    img.src = it.imageUrl || `/api/scratch-recognitions/${encodeURIComponent(recId)}/image`;
+  }
+  if (typeof dlg.showModal === 'function') {
+    if (!dlg.open) dlg.showModal();
+  } else if (typeof dlg.show === 'function') {
+    dlg.show();
+  }
+}
+
+async function loadScratchEval() {
+  const feedbackSel = document.getElementById('scratchFeedbackFilter');
+  const modelSel = document.getElementById('scratchModelFilter');
+  const feedback = feedbackSel ? feedbackSel.value : 'all';
+  const model = modelSel ? modelSel.value : '';
+  const params = new URLSearchParams({
+    page: scratchEvalPage,
+    pageSize: scratchEvalPageSize,
+    feedback,
+  });
+  if (model) params.set('model', model);
+  try {
+    const [sumResp, listResp] = await Promise.all([
+      fetch('/api/eval/scratch/summary'),
+      fetch(`/api/eval/scratch/list?${params}`),
+    ]);
+    if (!sumResp.ok || !listResp.ok) return;
+    const summary = await sumResp.json();
+    const data = await listResp.json();
+    renderScratchSummary(summary);
+    renderScratchModelTable(summary.by_model || []);
+
+    if (modelSel) {
+      const models = Array.isArray(data.models) ? data.models.slice() : [];
+      if (model && !models.includes(model)) models.unshift(model);
+      modelSel.innerHTML = '<option value="">全部模型</option>' +
+        models.map((m) => `<option value="${escHtml(m)}">${escHtml(m)}</option>`).join('');
+      modelSel.value = model;
+    }
+    if (data.total > 0 && data.totalPages && scratchEvalPage > data.totalPages) {
+      scratchEvalPage = data.totalPages;
+      return loadScratchEval();
+    }
+    renderScratchList(data);
+    renderScratchPagination(data);
+  } catch (e) {
+    console.warn('loadScratchEval failed:', e && e.message ? e.message : e);
+  }
+}
+
+(function initEvalScratchDialog() {
+  const dlg = document.getElementById('eval-scratch-img-dialog');
+  if (!dlg) return;
+  const closeBtn = document.getElementById('eval-scratch-img-close');
+  if (closeBtn) closeBtn.addEventListener('click', () => { try { dlg.close(); } catch { /* ignore */ } });
+  dlg.addEventListener('click', (e) => {
+    if (e.target === dlg) { try { dlg.close(); } catch { /* ignore */ } }
+  });
+  dlg.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && dlg.open) {
+      e.preventDefault();
+      try { dlg.close(); } catch { /* ignore */ }
+    }
+  });
+})();
+
 // Initial load
 loadDashboard();
+loadScratchEval();
 // Auto refresh every 30s (dashboard + current turn page)
 setInterval(function() {
   loadDashboard();
   loadTurns();
   loadSessionEval();
+  loadScratchEval();
 }, 30000);
 </script>
 </body>

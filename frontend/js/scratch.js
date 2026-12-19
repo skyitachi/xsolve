@@ -1438,6 +1438,11 @@ function recognizeScratch() {
     addSystemMsg("📝 草稿板是空的，先在草稿区写点东西再识别吧。");
     return;
   }
+  if (state.mode === "parent") {
+    addUserMsg("请分析孩子草稿上的演算过程");
+    runTurn("请调用 recognize_scratch 工具识别孩子草稿板上的手写内容，告诉我孩子在草稿上写了什么算式和答案，直接分析演算过程和答案对错、定位错因，并建议我如何用提问引导孩子自己发现问题。");
+    return;
+  }
   addUserMsg("👁️ 请看看我草稿上写了什么");
   runTurn("请调用 recognize_scratch 工具识别我草稿板上的手写内容，告诉我我在草稿上写了什么算式和答案，帮我检查演算过程是否正确。如果发现错误，请用提问的方式引导我自己发现，不要直接告诉我正确答案。");
 }

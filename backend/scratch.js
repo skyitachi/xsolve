@@ -51,3 +51,48 @@ export function parseScratchResult(rawText) {
     _fallback: true,
   };
 }
+
+/** 视觉模型展示名（与 mcp-tools 共用；惰性读取，管理页改模型后即时生效） */
+export function visionModelDisplay() {
+  return process.env.VISION_MODEL || process.env.CLAUDE_MODEL || 'claude-sonnet-4 (自动选择)';
+}
+
+function safeParseJson(s) {
+  if (s == null) return {};
+  try {
+    const v = JSON.parse(s);
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * DB 行 → 公开对象。绝不包含 image_dataurl（原图走单独图片接口）。
+ */
+export function toPublicScratchRecognition(row) {
+  if (!row) return null;
+  const parsed = safeParseJson(row.parsed_json);
+  return {
+    id: row.id,
+    sessionId: row.session_id,
+    turnId: row.turn_id || null,
+    problemId: row.problem_id || null,
+    problemTopic: row.problem_topic || null,
+    source: row.source || 'tool',
+    model: row.model || '',
+    strokes: Number(row.strokes) || 0,
+    confidence: row.confidence || parsed.confidence || 'medium',
+    summary: parsed.summary || '',
+    expressions: Array.isArray(parsed.expressions) ? parsed.expressions : [],
+    text: parsed.text || '',
+    finalAnswer: parsed.final_answer ?? null,
+    formattedText: row.formatted_text || '',
+    elapsedMs: Number(row.elapsed_ms) || 0,
+    feedback: row.feedback || null,
+    feedbackNote: row.feedback_note || null,
+    feedbackAt: row.feedback_at || null,
+    imageUrl: `/api/scratch-recognitions/${row.id}/image`,
+    createdAt: row.created_at || null,
+  };
+}

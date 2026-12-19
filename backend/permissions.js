@@ -2,9 +2,9 @@
 // ACL：权限目录 + 角色 → 权限映射
 //
 // 这里的映射严格对齐项目现有鉴权逻辑，不新增业务限制：
-//   - 管理员（is_admin）           → 管理页 / 预置题删除 / 全部数据
-//   - 家长（role=parent）          → 绑定孩子、邀请码、孩子档案与会话（只读）
-//   - 学生（role=student）         → 自己的做题台 / 错题本 / 学习档案
+//   - 管理员（is_admin）           → 管理页 / 预置题删除 / 全部数据 / 模式切换
+//   - 家长（role=parent）          → 绑定孩子、邀请码、孩子档案与会话（只读）、模式切换
+//   - 学生（role=student）         → 自己的做题台 / 错题本 / 学习档案（不可切换模式）
 //   - 游客（is_guest 的 student）  → 与学生相同的做题能力，但不能改密码
 //
 // 后端负责：把 permissions 下发给当前用户 + requirePermission 接口校验兜底；
@@ -27,7 +27,7 @@ export const PERMISSIONS = Object.freeze({
   FAMILY_BIND: 'family.bind',                   // 用绑定码绑定孩子（仅家长）
   FAMILY_BIND_CODE: 'family.bind_code',         // 生成绑定码（学生 / 家长 / 管理员）
   FAMILY_UNBIND: 'family.unbind',               // 解绑孩子（家长 / 管理员）
-  // 学生/家长模式切换：当前只有 role=admin 的账号可见（与 applyRoleUI 一致）
+  // 学生/家长模式切换：家长、管理员（is_admin 或 role=admin）可见；普通学生绝不授予
   TUTOR_MODE_SWITCH: 'tutor.mode.switch',
   // 管理页
   ADMIN_EVAL: 'admin.eval',
@@ -64,6 +64,7 @@ const ADMIN_PERMISSIONS = [
 const PARENT_PERMISSIONS = [
   PERMISSIONS.FAMILY_INVITE,
   PERMISSIONS.FAMILY_BIND,
+  PERMISSIONS.TUTOR_MODE_SWITCH,
 ];
 
 // 家长与管理员都能看的家庭数据（与 requireParentOf / 控制器判断一致）
@@ -91,9 +92,8 @@ export function permissionsForUser(user) {
   if (isAdminUser(user)) {
     for (const p of ADMIN_PERMISSIONS) perms.add(p);
   }
-  if (user.role === 'admin') {
-    // 兼容历史 role=admin 账号：session.js 会把它当作管理员，
-    // 但 requireAdmin 只看 is_admin，因此这里只补模式切换，避免扩大管理页权限。
+  if (isAdminUser(user) || user.role === 'admin') {
+    // 管理员（is_admin 或兼容历史 role=admin）可切换学生/家长模式；普通学生不会命中这里
     perms.add(PERMISSIONS.TUTOR_MODE_SWITCH);
   }
   if (user.is_guest) {

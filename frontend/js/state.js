@@ -84,11 +84,81 @@ function saveSessionId(id, mode) {
 }
 
 function getSavedSessionId(mode) {
-  const key = _sessionKey(mode);
-  const v = localStorage.getItem(key);
-  if (v) return v;
-  // 兼容升级前存下的旧键（引导账号可无缝续用历史会话）
-  return localStorage.getItem(_legacySessionKey(mode)) || null;
+  const m = mode || state.mode;
+  if (state.userId) {
+    const scopedKey = "xsolve_session_" + state.userId + "_" + m;
+    const scoped = localStorage.getItem(scopedKey);
+    if (scoped) return scoped;
+    // 该账号尚无自己的会话键时，才谨慎回落到旧键；
+    // 若本地已存在其它账号的同模式会话键，说明是多账号共用浏览器，禁止串用旧键。
+    try {
+      const prefix = "xsolve_session_";
+      const suffix = "_" + m;
+      const legacyKey = "xsolve_session_" + m;
+      let otherAccountScoped = false;
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k || k === legacyKey) continue;
+        if (k.indexOf(prefix) === 0 && k.slice(-suffix.length) === suffix) {
+          otherAccountScoped = true;
+          break;
+        }
+      }
+      if (otherAccountScoped) return null;
+    } catch (e) {
+      /* ignore */
+    }
+    return localStorage.getItem(_legacySessionKey(m)) || null;
+  }
+  return localStorage.getItem(_legacySessionKey(m)) || null;
+}
+
+// ========== 按账号隔离的模式偏好（学生 / 家长）==========
+// 家长首次登录默认进入家长模式；普通学生恒为 student；模式切换权限由后端 ACL 下发。
+function defaultModeForUser(user) {
+  if (!user) return "student";
+  if (user.role === "parent") return "parent";
+  return "student";
+}
+
+function canSwitchModeForUser(user) {
+  if (window.XsolveAuth && typeof window.XsolveAuth.can === "function") {
+    try {
+      return !!window.XsolveAuth.can("tutor.mode.switch");
+    } catch (e) {
+      /* fallthrough */
+    }
+  }
+  return !!(user && (user.role === "parent" || user.role === "admin" || user.is_admin));
+}
+
+function getInitialModeForUser(user) {
+  if (!canSwitchModeForUser(user)) return "student";
+  let saved = null;
+  try {
+    if (user && user.id != null) saved = localStorage.getItem("xsolve_mode_" + user.id);
+  } catch (e) {
+    /* ignore */
+  }
+  if (saved === "student" || saved === "parent") return saved;
+  return defaultModeForUser(user);
+}
+
+function saveModeForUser(mode, userId) {
+  if (mode !== "student" && mode !== "parent") return;
+  try {
+    localStorage.setItem("ai_mode", mode);
+  } catch (e) {
+    /* ignore */
+  }
+  const uid = userId || (typeof state !== "undefined" ? state.userId : null);
+  if (uid) {
+    try {
+      localStorage.setItem("xsolve_mode_" + uid, mode);
+    } catch (e) {
+      /* ignore */
+    }
+  }
 }
 
 // 获取所有角色的 session ID 映射

@@ -87,6 +87,35 @@ function initSchema() {
     CREATE INDEX IF NOT EXISTS idx_chat_turns_session ON chat_turns(session_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_chat_turns_role ON chat_turns(role, created_at DESC);
 
+    CREATE TABLE IF NOT EXISTS scratch_recognitions (
+      id              TEXT PRIMARY KEY,
+      session_id      TEXT NOT NULL,
+      turn_id         TEXT,
+      problem_id      TEXT,
+      user_id         TEXT,
+      student_id      TEXT,
+      source          TEXT NOT NULL DEFAULT 'tool',
+      model           TEXT,
+      image_dataurl   TEXT NOT NULL,
+      strokes         INTEGER NOT NULL DEFAULT 0,
+      raw_text        TEXT,
+      parsed_json     TEXT,
+      formatted_text  TEXT,
+      confidence      TEXT,
+      elapsed_ms      INTEGER DEFAULT 0,
+      feedback        TEXT,
+      feedback_note   TEXT,
+      feedback_at     INTEGER,
+      feedback_by     TEXT,
+      created_at      INTEGER NOT NULL DEFAULT (strftime('%s','now')),
+      FOREIGN KEY (session_id) REFERENCES chat_sessions(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_scratch_rec_session  ON scratch_recognitions(session_id, created_at ASC);
+    CREATE INDEX IF NOT EXISTS idx_scratch_rec_turn     ON scratch_recognitions(turn_id);
+    CREATE INDEX IF NOT EXISTS idx_scratch_rec_feedback ON scratch_recognitions(feedback, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_scratch_rec_model    ON scratch_recognitions(model, feedback);
+
     CREATE TABLE IF NOT EXISTS eval_scores (
       id TEXT PRIMARY KEY,
       turn_id TEXT NOT NULL,
@@ -685,6 +714,206 @@ function getRecentChatTurns(role, limit = 20) {
   getDb();
   const rows = db.prepare('SELECT * FROM chat_turns WHERE role = ? ORDER BY created_at DESC LIMIT ?').all(role, limit);
   return rows.reverse();
+}
+
+// ========== Scratch Recognitions CRUD ==========
+
+function insertScratchRecognition(rec = {}) {
+  getDb();
+  const id = rec.id || crypto.randomUUID();
+  const now = Math.floor(Date.now() / 1000);
+  db.prepare(`
+    INSERT INTO scratch_recognitions
+      (id, session_id, turn_id, problem_id, user_id, student_id, source, model,
+       image_dataurl, strokes, raw_text, parsed_json, formatted_text, confidence,
+       elapsed_ms, feedback, feedback_note, feedback_at, feedback_by, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    rec.session_id,
+    rec.turn_id ?? null,
+    rec.problem_id ?? null,
+    rec.user_id ?? null,
+    rec.student_id ?? null,
+    rec.source || 'tool',
+    rec.model ?? null,
+    rec.image_dataurl,
+    Number(rec.strokes) || 0,
+    rec.raw_text ?? null,
+    rec.parsed_json ?? null,
+    rec.formatted_text ?? null,
+    rec.confidence ?? null,
+    Math.round(Number(rec.elapsed_ms) || 0),
+    rec.feedback ?? null,
+    rec.feedback_note ?? null,
+    rec.feedback_at ?? null,
+    rec.feedback_by ?? null,
+    rec.created_at ?? now
+  );
+  return getScratchRecognition(id);
+}
+
+function getScratchRecognition(id) {
+  getDb();
+  return db.prepare('SELECT * FROM scratch_recognitions WHERE id = ?').get(id) || null;
+}
+
+function linkScratchRecognitionsToTurn(ids, turnId) {
+  getDb();
+  if (!Array.isArray(ids) || ids.length === 0 || !turnId) return 0;
+  const stmt = db.prepare('UPDATE scratch_recognitions SET turn_id = ? WHERE id = ? AND turn_id IS NULL');
+  let linked = 0;
+  const tx = db.transaction(() => {
+    for (const id of ids) {
+      if (!id) continue;
+      linked += stmt.run(turnId, id).changes;
+    }
+  });
+  tx();
+  return linked;
+}
+
+const SCRATCH_REC_PUBLIC_COLUMNS = `
+  r.id, r.session_id, r.turn_id, r.problem_id, r.user_id, r.student_id, r.source,
+  r.model, r.strokes, r.raw_text, r.parsed_json, r.formatted_text, r.confidence,
+  r.elapsed_ms, r.feedback, r.feedback_note, r.feedback_at, r.feedback_by, r.created_at
+`;
+
+function getScratchRecognitionsBySession(sessionId) {
+  getDb();
+  return db.prepare(`
+    SELECT ${SCRATCH_REC_PUBLIC_COLUMNS}, p.topic AS problem_topic
+    FROM scratch_recognitions r
+    LEFT JOIN problems p ON p.id = r.problem_id
+    WHERE r.session_id = ?
+    ORDER BY r.created_at ASC, r.rowid ASC
+  `).all(sessionId);
+}
+
+function updateScratchRecognitionFeedback(id, { feedback, note, userId } = {}) {
+  getDb();
+  const existing = db.prepare('SELECT id FROM scratch_recognitions WHERE id = ?').get(id);
+  if (!existing) return null;
+  if (feedback === null) {
+    db.prepare(`
+      UPDATE scratch_recognitions
+         SET feedback = NULL, feedback_note = NULL, feedback_at = NULL, feedback_by = NULL
+       WHERE id = ?
+    `).run(id);
+  } else {
+    const sets = ['feedback = ?', 'feedback_at = ?', 'feedback_by = ?'];
+    const vals = [feedback, Math.floor(Date.now() / 1000), userId || null];
+    if (note !== undefined) {
+      sets.push('feedback_note = ?');
+      vals.push(note === null ? null : String(note).slice(0, 500));
+    }
+    vals.push(id);
+    db.prepare(`UPDATE scratch_recognitions SET ${sets.join(', ')} WHERE id = ?`).run(...vals);
+  }
+  return db.prepare(`
+    SELECT ${SCRATCH_REC_PUBLIC_COLUMNS}, p.topic AS problem_topic
+    FROM scratch_recognitions r
+    LEFT JOIN problems p ON p.id = r.problem_id
+    WHERE r.id = ?
+  `).get(id) || null;
+}
+
+function getScratchRecognitionSummary() {
+  getDb();
+  const rate = (accurate, rated) => (rated > 0 ? Math.round((accurate / rated) * 10000) / 10000 : null);
+  const row = db.prepare(`
+    SELECT
+      COUNT(*) AS total,
+      COALESCE(SUM(CASE WHEN feedback IN ('accurate','inaccurate') THEN 1 ELSE 0 END), 0) AS rated,
+      COALESCE(SUM(CASE WHEN feedback = 'accurate' THEN 1 ELSE 0 END), 0) AS accurate,
+      COALESCE(SUM(CASE WHEN feedback = 'inaccurate' THEN 1 ELSE 0 END), 0) AS inaccurate,
+      COALESCE(SUM(CASE WHEN feedback IS NULL THEN 1 ELSE 0 END), 0) AS unrated,
+      AVG(elapsed_ms) AS avg_elapsed_ms
+    FROM scratch_recognitions
+  `).get();
+  const total = Number(row.total) || 0;
+  const rated = Number(row.rated) || 0;
+  const accurate = Number(row.accurate) || 0;
+  const inaccurate = Number(row.inaccurate) || 0;
+  const unrated = Number(row.unrated) || 0;
+  const modelRows = db.prepare(`
+    SELECT
+      COALESCE(model, '') AS model,
+      COUNT(*) AS total,
+      COALESCE(SUM(CASE WHEN feedback IN ('accurate','inaccurate') THEN 1 ELSE 0 END), 0) AS rated,
+      COALESCE(SUM(CASE WHEN feedback = 'accurate' THEN 1 ELSE 0 END), 0) AS accurate,
+      COALESCE(SUM(CASE WHEN feedback = 'inaccurate' THEN 1 ELSE 0 END), 0) AS inaccurate,
+      COALESCE(SUM(CASE WHEN feedback IS NULL THEN 1 ELSE 0 END), 0) AS unrated,
+      AVG(elapsed_ms) AS avg_elapsed_ms
+    FROM scratch_recognitions
+    GROUP BY COALESCE(model, '')
+    ORDER BY total DESC, model ASC
+  `).all();
+  return {
+    total,
+    rated,
+    accurate,
+    inaccurate,
+    unrated,
+    accuracy_rate: rate(accurate, rated),
+    avg_elapsed_ms: Math.round(Number(row.avg_elapsed_ms) || 0),
+    by_model: modelRows.map((m) => {
+      const mRated = Number(m.rated) || 0;
+      const mAccurate = Number(m.accurate) || 0;
+      return {
+        model: m.model || '',
+        total: Number(m.total) || 0,
+        rated: mRated,
+        accurate: mAccurate,
+        inaccurate: Number(m.inaccurate) || 0,
+        unrated: Number(m.unrated) || 0,
+        accuracy_rate: rate(mAccurate, mRated),
+        avg_elapsed_ms: Math.round(Number(m.avg_elapsed_ms) || 0),
+      };
+    }),
+  };
+}
+
+function listScratchRecognitions({ page = 1, pageSize = 20, feedback = 'all', model = '' } = {}) {
+  getDb();
+  const p = Math.max(1, parseInt(page, 10) || 1);
+  const ps = Math.min(100, Math.max(1, parseInt(pageSize, 10) || 20));
+  const where = [];
+  const args = [];
+  if (feedback === 'accurate' || feedback === 'inaccurate') {
+    where.push('r.feedback = ?');
+    args.push(feedback);
+  } else if (feedback === 'unrated') {
+    where.push('r.feedback IS NULL');
+  }
+  if (model) {
+    where.push('r.model = ?');
+    args.push(model);
+  }
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const total = db.prepare(`SELECT COUNT(*) AS c FROM scratch_recognitions r ${whereSql}`).get(...args).c;
+  const offset = (p - 1) * ps;
+  const items = db.prepare(`
+    SELECT ${SCRATCH_REC_PUBLIC_COLUMNS}, p.topic AS problem_topic
+    FROM scratch_recognitions r
+    LEFT JOIN problems p ON p.id = r.problem_id
+    ${whereSql}
+    ORDER BY r.created_at DESC, r.rowid DESC
+    LIMIT ? OFFSET ?
+  `).all(...args, ps, offset);
+  const models = db.prepare(`
+    SELECT DISTINCT model FROM scratch_recognitions
+    WHERE model IS NOT NULL AND model <> ''
+    ORDER BY model ASC
+  `).all().map((r) => r.model);
+  return {
+    items,
+    total,
+    page: p,
+    pageSize: ps,
+    totalPages: Math.ceil(total / ps) || 1,
+    models,
+  };
 }
 
 // ========== Eval Scores CRUD ==========
@@ -2805,6 +3034,13 @@ export {
   insertChatTurn,
   getChatTurns,
   getRecentChatTurns,
+  insertScratchRecognition,
+  linkScratchRecognitionsToTurn,
+  getScratchRecognition,
+  getScratchRecognitionsBySession,
+  updateScratchRecognitionFeedback,
+  getScratchRecognitionSummary,
+  listScratchRecognitions,
   insertEvalScore,
   getEvalScoresByTurn,
   getEvalScoresBySession,

@@ -5,23 +5,31 @@
 //
 // 运行：node backend/scripts/upgrade-parent-prompt.mjs
 //
-// 可重复运行：每次都会新建一个更高版本号并激活，旧版本保留以便回滚。
-import { getDb, insertPromptVersion, activatePromptVersion } from '../db.js';
+// 幂等：当前活跃 parent prompt 正文已等于最新 SYSTEM_PROMPT_BASE + SYSTEM_PROMPT_PARENT 时跳过；
+// 否则插入一个更高版本号并激活，旧版本保留以便回滚。
+import { getDb, getActivePromptVersion, insertPromptVersion, activatePromptVersion } from '../db.js';
 import { SYSTEM_PROMPT_BASE, SYSTEM_PROMPT_PARENT } from '../config.js';
 
 const FULL_PARENT = SYSTEM_PROMPT_BASE + SYSTEM_PROMPT_PARENT;
 
 getDb(); // 触发 schema 初始化与 seed（如需）
 
-const result = insertPromptVersion({
-  role: 'parent',
-  content: FULL_PARENT,
-  description: '集成 jsxgraph-step-diagram：新增 generate_step_diagram 工具与分步作图工作流',
-});
-activatePromptVersion(result.id);
+const active = getActivePromptVersion('parent');
+if (active && active.content === FULL_PARENT) {
+  console.log('[upgrade] parent prompt 已是新版（v' + active.version + '），跳过重复插入。');
+  console.log('  id     :', active.id);
+  console.log('  内容长度:', FULL_PARENT.length, '字符');
+} else {
+  const result = insertPromptVersion({
+    role: 'parent',
+    content: FULL_PARENT,
+    description: '家长模式提示词升级：明确面向家长提供标准答案、完整解析、错因分析与启发式辅导话术',
+  });
+  activatePromptVersion(result.id);
 
-console.log('[upgrade] parent prompt 已更新并激活：');
-console.log('  version:', result.version);
-console.log('  id     :', result.id);
-console.log('  内容长度:', FULL_PARENT.length, '字符');
-console.log('  回滚方法：在 Prompt 管理页激活旧版本即可。');
+  console.log('[upgrade] parent prompt 已更新并激活：');
+  console.log('  version:', result.version);
+  console.log('  id     :', result.id);
+  console.log('  内容长度:', FULL_PARENT.length, '字符');
+  console.log('  回滚方法：在 Prompt 管理页激活旧版本即可。');
+}

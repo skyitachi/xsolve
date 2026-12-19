@@ -14,11 +14,13 @@ import {
   listChatSessions,
   getChatSession,
   getChatTurns,
+  getScratchRecognitionsBySession,
   deleteChatSession,
   updateChatSession,
   findWrongItemByProblem,
   setSessionReviewWrongId,
 } from '../db.js';
+import { toPublicScratchRecognition } from '../scratch.js';
 
 /**
  * 取内存中的会话并校验归属。
@@ -57,6 +59,8 @@ export function createSessionHandler(req, res) {
       mode: s.mode,
       studentId: s.studentId,
       currentProblemId: s.currentProblemId,
+      promptRole: s.mode,
+      promptVersionId: s.promptVersionId || null,
     });
   } catch (e) {
     res.status(e.status || 500).json({ error: e.message });
@@ -73,6 +77,8 @@ export function getSession(req, res) {
     studentId: s.studentId,
     currentProblemId: s.currentProblemId,
     createdAt: s.createdAt,
+    promptRole: s.mode,
+    promptVersionId: s.promptVersionId || null,
   });
 }
 
@@ -122,6 +128,14 @@ export function getSessionHistory(req, res) {
     return res.status(403).json({ error: '无权访问该会话' });
   }
   const turns = getChatTurns(id);
+  const recsByTurn = {};
+  try {
+    for (const rec of getScratchRecognitionsBySession(id)) {
+      if (!rec.turn_id) continue;
+      if (!recsByTurn[rec.turn_id]) recsByTurn[rec.turn_id] = [];
+      recsByTurn[rec.turn_id].push(rec);
+    }
+  } catch { /* 历史回放不应因识别记录查询失败而中断 */ }
   res.json({
     session: {
       id: dbRow.id,
@@ -139,6 +153,7 @@ export function getSessionHistory(req, res) {
       durationMs: t.duration_ms,
       error: t.error,
       createdAt: t.created_at,
+      scratchRecognitions: (recsByTurn[t.id] || []).map(toPublicScratchRecognition),
     })),
   });
 }
@@ -153,6 +168,8 @@ export function getSessionOrRestore(req, res) {
     studentId: s.studentId,
     currentProblemId: s.currentProblemId,
     createdAt: s.createdAt,
+    promptRole: s.mode,
+    promptVersionId: s.promptVersionId || null,
   });
 }
 
@@ -238,6 +255,8 @@ export async function resetSessionHandler(req, res) {
       mode: newSession.mode,
       studentId: newSession.studentId,
       currentProblemId: newSession.currentProblemId,
+      promptRole: newSession.mode,
+      promptVersionId: newSession.promptVersionId || null,
     });
   } catch (e) {
     res.status(e.status || 500).json({ error: e.message });
@@ -257,6 +276,7 @@ function invalidateScratchOcr(s) {
   if (rev !== (s.scratchRevision || null)) {
     s.scratchOcr = null;
     s.scratchOcrRevision = null;
+    s._turnFreshOcr = null;
   }
   s.scratchRevision = rev;
 }

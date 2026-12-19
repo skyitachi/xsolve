@@ -34,7 +34,7 @@ export const sessions = new Map();
  * 获取活跃 prompt 内容和版本 ID
  * 优先从 DB 读取，DB 无数据时 fallback 到 config.js 硬编码值
  */
-function resolvePrompt(mode) {
+export function resolvePrompt(mode) {
   const active = getActivePromptVersion(mode);
   if (active) {
     return { content: active.content, versionId: active.id, version: active.version };
@@ -44,11 +44,15 @@ function resolvePrompt(mode) {
 }
 
 /**
- * 按登录账号角色**强制**派生会话的 mode 与归属 student_id（不信任前端自由值）。
- *   - student：锁死 student 模式，数据归属自己
- *   - parent ：parent 模式（家长版提示词），数据归属「指定且已绑定」的孩子；
- *              未指定则回落到第一个绑定的孩子；无绑定孩子 → student_id=null（该会话不写记忆）
- *   - admin  ：沿用请求值（便于调试）
+ * 按登录账号角色派生会话的 mode 与归属 student_id（不信任前端自由值）。
+ *   - 普通学生（role=student 且非 is_admin/role=admin）：
+ *       强制锁死 student 模式，忽略前端 mode 传参；数据归属自己
+ *   - 家长（role=parent 且非管理员）：
+ *       默认 parent 模式（家长版提示词）；显式传 mode=student 时允许切到学生模式陪练；
+ *       student_id 始终严格校验为「指定且已绑定」的孩子；未指定则回落到第一个绑定的孩子；
+ *       无绑定孩子 → student_id=null（该会话不写记忆）
+ *   - 管理员（is_admin 或 role=admin）：
+ *       支持 student / parent 自由切换；未传 mode 时按账号角色默认（parent 默认 parent，否则 student）
  * 非法/越权（家长指定了非绑定孩子）→ 抛 403 错误。
  * @returns {{ mode: 'student'|'parent', studentId: string|null }}
  */
@@ -60,28 +64,40 @@ export function deriveSessionScope(user, body = {}) {
     return { mode: body.mode === 'parent' ? 'parent' : 'student', studentId: wanted };
   }
 
-  if (user.role === 'student') {
+  const isAdmin = !!(user.is_admin || user.role === 'admin');
+
+  if (user.role === 'student' && !isAdmin) {
+    // 普通学生：强制锁死学生模式，防止孩子切到家长模式看答案
     return { mode: 'student', studentId: user.id };
   }
 
-  if (user.role === 'parent') {
+  if (user.role === 'parent' && !isAdmin) {
+    const mode = body.mode === 'student' ? 'student' : 'parent';
     if (wanted) {
       if (!isBoundChild(user.id, wanted)) {
         const err = new Error('无权访问该孩子的数据');
         err.status = 403;
         throw err;
       }
-      return { mode: 'parent', studentId: wanted };
+      return { mode, studentId: wanted };
     }
     const kids = listChildren(user.id);
-    return { mode: 'parent', studentId: kids.length ? kids[0].id : null };
+    return { mode, studentId: kids.length ? kids[0].id : null };
   }
 
-  // admin
-  return {
-    mode: wanted && body.mode === 'student' ? 'student' : (body.mode === 'student' ? 'student' : 'parent'),
-    studentId: wanted,
-  };
+  // 管理员（is_admin 或 role=admin）：支持 student / parent 自由切换
+  const mode = (body.mode === 'parent' || body.mode === 'student')
+    ? body.mode
+    : (user.role === 'parent' ? 'parent' : 'student');
+
+  let studentId = wanted;
+  if (!studentId && user.role === 'student') {
+    studentId = user.id;
+  } else if (!studentId && user.role === 'parent') {
+    const kids = listChildren(user.id);
+    studentId = kids.length ? kids[0].id : null;
+  }
+  return { mode, studentId: studentId || null };
 }
 
 /**
@@ -524,6 +540,7 @@ export function createSession(opts = {}) {
   const session = {
     id,
     mode,
+    promptVersionId: null,
     userId: opts.user ? opts.user.id : null,
     studentId: scope.studentId || null,
     createdAt: Date.now(),
@@ -596,6 +613,7 @@ export function restoreSession(id, user) {
   const session = {
     id,
     mode,
+    promptVersionId: null,
     userId: dbRow.user_id || (user ? user.id : null),
     studentId: dbRow.student_id || null,
     createdAt: dbRow.created_at * 1000,

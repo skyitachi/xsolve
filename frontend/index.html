@@ -66,6 +66,7 @@
       <symbol id="i-camera" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></symbol>
       <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></symbol>
       <symbol id="i-pen" viewBox="0 0 24 24"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></symbol>
+      <symbol id="i-pencil-ruler" viewBox="0 0 24 24"><path d="M4 20l10-10 4 4L8 20H4z"/><path d="M14 10l3-3a2 2 0 0 1 3 3l-3 3"/><path d="M7.5 16.5l1 1M10.5 13.5l1 1"/></symbol>
       <symbol id="i-eraser" viewBox="0 0 24 24"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></symbol>
       <symbol id="i-undo" viewBox="0 0 24 24"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6.4 2.6L3 13"/></symbol>
       <symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></symbol>
@@ -81,6 +82,9 @@
       <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></symbol>
       <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
       <symbol id="i-eye" viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="i-thumb-up" viewBox="0 0 24 24"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></symbol>
+      <symbol id="i-thumb-down" viewBox="0 0 24 24"><path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
     </defs>
   </svg>
 
@@ -314,8 +318,8 @@
         </span>
         <span class="chat-actions-top">
           <span class="mode-switch" data-acl="tutor.mode.switch">
-            <button id="mode-student" class="mode-btn active" data-mode="student" type="button">学生</button>
-            <button id="mode-parent" class="mode-btn" data-mode="parent" type="button">家长</button>
+            <button id="mode-student" class="mode-btn active" data-mode="student" type="button" aria-pressed="true">学生</button>
+            <button id="mode-parent" class="mode-btn" data-mode="parent" type="button" aria-pressed="false">家长</button>
           </span>
           <button id="btn-new-chat" class="chat-action-btn" type="button" title="新建对话（覆盖当前会话）" aria-label="新建对话">
             <svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-plus"/></svg>
@@ -329,7 +333,17 @@
       <div id="chat-log" class="chat-log"></div>
 
       <div class="chat-footer">
-        <div class="chat-actions">
+        <div class="chat-actions" id="chat-quick-actions">
+          <button class="quick" type="button" data-action="hint" data-prompt="给我一个提示，但不要直接告诉我答案">
+            <svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-bulb"/></svg>给个提示
+          </button>
+          <button class="quick" type="button" data-action="scratch" data-prompt="请检查我刚才写在草稿区的过程">
+            <svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-scan"/></svg>检查草稿
+          </button>
+          <button class="quick" type="button" data-action="level" data-prompt="请评估我的解题水平，并指出我哪里需要加强">
+            <svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-chart"/></svg>水平测评
+          </button>
+        </div>
           <button class="quick" type="button" data-prompt="给我一个提示，但不要直接告诉我答案">
             <svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-bulb"/></svg>给个提示
           </button>
@@ -478,6 +492,40 @@
       <button id="manual-input-cancel" value="cancel">取消</button>
       <button id="manual-input-submit" value="submit">提交给 AI 处理</button>
     </menu>
+  </dialog>
+
+  <!-- 草稿识别传入图片预览弹窗 -->
+  <dialog id="scratch-image-dialog" class="scratch-img-dialog">
+    <div class="scratch-img-head">
+      <span class="scratch-img-title-wrap">
+        <span class="scratch-img-icon"><svg class="ic" viewBox="0 0 24 24"><use href="#i-scan"/></svg></span>
+        <span class="scratch-img-title">草稿识别传入图片</span>
+        <span id="scratch-img-meta" class="scratch-img-meta tabular"></span>
+      </span>
+      <span class="scratch-img-head-actions">
+        <button id="scratch-img-zoom" class="scratch-img-btn" type="button" aria-pressed="false">原始大小</button>
+        <button id="scratch-img-close" class="scratch-img-close" type="button" aria-label="关闭">
+          <svg class="ic" viewBox="0 0 24 24"><use href="#i-x"/></svg>
+        </button>
+      </span>
+    </div>
+    <div id="scratch-img-stage" class="scratch-img-stage">
+      <img id="scratch-img-preview" alt="草稿识别传入图片" />
+    </div>
+    <div class="scratch-img-info">
+      <div id="scratch-img-ocr" class="scratch-img-ocr"></div>
+      <div class="scratch-img-fb">
+        <span id="scratch-img-fb-status" class="scratch-fb-status"></span>
+        <span class="scratch-fb-actions">
+          <button type="button" class="scratch-fb-btn accurate" data-fb="accurate">
+            <svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-thumb-up"/></svg><span>准确</span>
+          </button>
+          <button type="button" class="scratch-fb-btn inaccurate" data-fb="inaccurate">
+            <svg class="ic ic-sm" viewBox="0 0 24 24"><use href="#i-thumb-down"/></svg><span>错误</span>
+          </button>
+        </span>
+      </div>
+    </div>
   </dialog>
 
   <!-- 数位板按键：先实测「板子上的键实际发什么」，再绑到功能上 -->

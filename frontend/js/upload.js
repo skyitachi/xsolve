@@ -246,7 +246,9 @@ $("#upload-send").addEventListener("click", () => {
   const caption = elChatInput.value.trim();
   const prompt =
     caption ||
-    "这是我写在纸上的做题过程 / 答案，请帮我看看对不对、有没有需要改进的地方。";
+    (state.mode === "parent"
+      ? "这是孩子写在纸上的做题过程 / 答案，请帮我判断对错、定位错因，并告诉我该如何引导孩子订正。"
+      : "这是我写在纸上的做题过程 / 答案，请帮我看看对不对、有没有需要改进的地方。");
   addUserMsg(caption || prompt, pendingUpload.dataUrl);
   elChatInput.value = "";
   runTurn(prompt, {

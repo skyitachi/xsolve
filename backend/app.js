@@ -26,6 +26,12 @@ import {
 } from './controllers/sessionController.js';
 import { handleTurn } from './controllers/turnController.js';
 import {
+  getScratchRecognitionImage,
+  submitScratchRecognitionFeedback,
+  evalScratchSummary,
+  evalScratchList,
+} from './controllers/scratchRecognitionController.js';
+import {
   evalDashboard,
   evalTurns,
   getTurnScores,
@@ -266,6 +272,10 @@ export function createApp() {
   app.post('/api/session/:id/scratch', requireAuth, syncScratch);
   app.post('/api/session/:id/scratch-image', requireAuth, syncScratchImage);
 
+  // ========== 草稿识别结果（图片预览 / 用户反馈）==========
+  app.get('/api/scratch-recognitions/:id/image', requireAuth, getScratchRecognitionImage);
+  app.post('/api/scratch-recognitions/:id/feedback', requireAuth, submitScratchRecognitionFeedback);
+
   // ========== 确认操作（需登录）==========
   app.post('/api/session/:id/delete-confirm', requireAuth, deleteConfirm);
   app.post('/api/session/:id/proposal', requireAuth, proposalConfirm);
@@ -285,6 +295,8 @@ export function createApp() {
   app.post('/api/eval/session/:sessionId/judge', requireAuth, requirePermission('admin.eval'), triggerSessionJudge);
   app.get('/api/eval/session-summary', requireAuth, requirePermission('admin.eval'), sessionEvalSummary);
   app.get('/api/eval/sessions', requireAuth, requirePermission('admin.eval'), sessionEvalList);
+  app.get('/api/eval/scratch/summary', requireAuth, requirePermission('admin.eval'), evalScratchSummary);
+  app.get('/api/eval/scratch/list', requireAuth, requirePermission('admin.eval'), evalScratchList);
 
   // 学生评估（管理员）
   app.get('/api/eval/student/summary', requireAuth, requirePermission('admin.student_eval'), studentEvalSummary);

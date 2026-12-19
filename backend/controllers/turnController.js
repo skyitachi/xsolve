@@ -1,6 +1,6 @@
 // 对话 turn controller（SSE 流式响应）
 import { sessions, canAccessSession, setTurnObs, sessionSnapshot } from '../session.js';
-import { insertChatTurn, updateChatSession, getChatTurns, getProblem, recordAttempt, getAttemptStats } from '../db.js';
+import { insertChatTurn, updateChatSession, getChatTurns, getProblem, recordAttempt, getAttemptStats, insertScratchRecognition, linkScratchRecognitionsToTurn } from '../db.js';
 import { compareAnswer } from '../utils.js';
 import { judgeTurn } from '../eval/llm-judge.js';
 import { judgeSession } from '../eval/session-judge.js';
@@ -8,7 +8,7 @@ import { evalStudent } from '../eval/student-eval.js';
 import { consolidateStudent } from '../memory/consolidate.js';
 import { maybeCompressSession } from '../memory/compress.js';
 import { runVisionHttp } from '../vision.js';
-import { formatScratchForPrompt, parseScratchResult } from '../scratch.js';
+import { formatScratchForPrompt, parseScratchResult, visionModelDisplay, toPublicScratchRecognition } from '../scratch.js';
 import {
   MEMORY_CONSOLIDATE_INTERVAL,
   GUEST_MAX_TURNS,
@@ -73,6 +73,10 @@ export async function handleTurn(req, res) {
       });
     }
   }
+
+  // 本轮草稿识别追踪上下文：本轮自动/工具识别写入的 record id 会在 persistTurn 后关联 turn_id
+  s._turnRecognitionIds = [];
+  s._turnFreshOcr = null;
 
   const body = req.body || {};
   const userMsg = (body.message || '').trim();
@@ -164,6 +168,7 @@ export async function handleTurn(req, res) {
       else turnSpan.setStatus(STATUS_CODE.ERROR, outcome);
       turnSpan.end();
     } catch { /* 观测失败不影响业务 */ }
+    s._turnFreshOcr = null;
     setTurnObs(s, null);
     logger.info('turn_finished', {
       outcome,
@@ -455,6 +460,16 @@ export async function handleTurn(req, res) {
         scratch_ocr: turnScratch.ocr || null,
       });
 
+      // 把本轮自动/手动识别产生的草稿识别记录关联到本 turn
+      if (Array.isArray(s._turnRecognitionIds) && s._turnRecognitionIds.length > 0) {
+        try {
+          linkScratchRecognitionsToTurn(s._turnRecognitionIds, turnId);
+        } catch (e) {
+          logger.warn('scratch_recognition_link_failed', { sessionId: s.id, turnId, err: e });
+        }
+        s._turnRecognitionIds = [];
+      }
+
       // 记忆落库：把本轮 check_answer 的结果**确定性**写入 student_attempts（无 LLM）。
       // 即使 AI 忘记调用 record_history 工具，答题流水也不会丢。
       autoLogAttempts(s, turnId, tool_calls, turnProblemId, (turnScratch.strokes || 0) > 0);
@@ -582,11 +597,19 @@ export async function handleTurn(req, res) {
     if (turnScratch.strokes > 0) {
       const head = effectiveText ? '\n\n' : '';
       if (turnScratch.ocr) {
-        effectiveText += head +
-          '[系统注入·学生草稿内容] 这是学生草稿板上手写内容的自动识别结果（可能有笔迹误读），' +
-          '用于判断他的思考过程与演算步骤：\n' + turnScratch.ocr + '\n' +
-          '答案对错只以 check_answer 的判定为准，不要因为草稿上写了正确答案就判他答对；' +
-          '也不要在回复里逐字复述草稿内容或念出置信度。';
+        if (s.mode === 'parent') {
+          effectiveText += head +
+            '[系统注入·学生草稿内容] 这是孩子草稿板上手写内容的自动识别结果（可能有笔迹误读），' +
+            '可用于向家长定位孩子的演算卡点与错因：\n' + turnScratch.ocr + '\n' +
+            '答案对错仍以 check_answer 的判定为准，不要逐字复述草稿内容或念出置信度；' +
+            '请结合草稿给家长指出孩子的出错步骤与可能误区，并建议家长可以直接向孩子提问的引导话术。';
+        } else {
+          effectiveText += head +
+            '[系统注入·学生草稿内容] 这是学生草稿板上手写内容的自动识别结果（可能有笔迹误读），' +
+            '用于判断他的思考过程与演算步骤：\n' + turnScratch.ocr + '\n' +
+            '答案对错只以 check_answer 的判定为准，不要因为草稿上写了正确答案就判他答对；' +
+            '也不要在回复里逐字复述草稿内容或念出置信度。';
+        }
       } else {
         effectiveText += head +
           `[系统注入·学生草稿内容] 草稿板上有 ${turnScratch.strokes} 笔内容，但自动识别失败` +
@@ -747,12 +770,56 @@ export async function ensureTurnScratch(session, deps = {}) {
         SCRATCH_VISION_PROMPT,
         { timeoutMs: SCRATCH_OCR_TIMEOUT_MS }
       );
-      const ocr = formatScratchForPrompt(parseScratchResult(raw));
+      const parsed = parseScratchResult(raw);
+      const ocr = formatScratchForPrompt(parsed);
       if (!ocr) throw new Error('识别结果为空');
+      const elapsedMs = Date.now() - t0;
+      const model = visionModelDisplay();
+      let saved = null;
+      let publicRec = null;
+      try {
+        saved = insertScratchRecognition({
+          session_id: session.id,
+          problem_id: session.turnProblemId || session.currentProblemId || null,
+          user_id: session.userId || null,
+          student_id: session.studentId || null,
+          source: 'auto',
+          model,
+          image_dataurl: session.scratchImage,
+          strokes,
+          raw_text: raw,
+          parsed_json: JSON.stringify(parsed),
+          formatted_text: ocr,
+          confidence: parsed.confidence || 'medium',
+          elapsed_ms: elapsedMs,
+        });
+        if (Array.isArray(session._turnRecognitionIds)) session._turnRecognitionIds.push(saved.id);
+        publicRec = toPublicScratchRecognition(saved);
+      } catch (e) {
+        // 落库失败不阻塞对话主流程（如合成单测无 DB session 行）
+        logger.warn('scratch_recognition_persist_failed', { sessionId: session.id, err: e });
+      }
       session.scratchOcr = ocr;
       session.scratchOcrRevision = session.scratchRevision;
       session.scratchOcrAt = Date.now();
-      session.emit('ui_event', { type: 'scratch_recognition_done', auto: true, elapsed_ms: Date.now() - t0 });
+      if (saved) {
+        session._turnFreshOcr = {
+          id: saved.id,
+          revision: session.scratchRevision,
+          parsed,
+          raw,
+          formatted: ocr,
+          model,
+          elapsedMs,
+          publicRec,
+        };
+      }
+      session.emit('ui_event', {
+        type: 'scratch_recognition_done',
+        auto: true,
+        elapsed_ms: elapsedMs,
+        recognition: publicRec,
+      });
       return { strokes, ocr };
     } catch (e) {
       lastErr = e;

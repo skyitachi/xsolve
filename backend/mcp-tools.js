@@ -5,11 +5,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { getAllProblems, getProblem, insertProblem, updateProblemFigure, updateChatSession, recordAttempt, insertMemoryFact, getMemoryFacts, getTopicMastery, getAttemptsByTopic, getRecentAttempts, getStudentProfile } from './db.js';
+import { getAllProblems, getProblem, insertProblem, updateProblemFigure, updateChatSession, recordAttempt, insertMemoryFact, getMemoryFacts, getTopicMastery, getAttemptsByTopic, getRecentAttempts, getStudentProfile, insertScratchRecognition } from './db.js';
 import { runVisionHttp, runVisionDocument, runSplitProblems, countTranscribedProblems } from './vision.js';
 import { getFileInfo } from './recent-files.js';
 import { SCRATCH_VISION_PROMPT } from './config.js';
-import { formatScratchForPrompt, parseScratchResult } from './scratch.js';
+import { formatScratchForPrompt, parseScratchResult, visionModelDisplay, toPublicScratchRecognition } from './scratch.js';
 import { compareAnswer, safeCalc, mcpOk, mcpErr } from './utils.js';
 import { withToolSpan } from './observability/index.js';
 
@@ -22,11 +22,6 @@ function escapeHtml(s) {
   return String(s ?? '').replace(/[&<>"]/g, (c) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'
   }[c]));
-}
-
-// 视觉模型展示名（用于工具描述和响应；惰性读取，管理页改模型后即时生效）
-function visionModelDisplay() {
-  return process.env.VISION_MODEL || process.env.CLAUDE_MODEL || 'claude-sonnet-4 (自动选择)';
 }
 
 /**
@@ -584,6 +579,22 @@ export function buildTutorMcp(session) {
         {},
         async () => {
           if (!session.scratchImage) return mcpErr('草稿板是空的：请让学生先在草稿区写字，或点击"识别草稿"按钮');
+
+          // 同轮去重：本轮自动识别刚完成且草稿图未变 → 直接复用结果，不再调视觉模型、不重复发卡片
+          const fresh = session._turnFreshOcr;
+          if (fresh && fresh.revision && fresh.revision === session.scratchRevision) {
+            const parsed = fresh.parsed || {};
+            const { _fallback, ...clean } = parsed;
+            return mcpOk({
+              ...clean,
+              ...(_fallback ? { raw: fresh.raw } : {}),
+              recognition_id: fresh.id,
+              elapsed_ms: fresh.elapsedMs,
+              model: fresh.model,
+              reused_from_auto: true,
+            });
+          }
+
           const t0 = Date.now();
           try {
             session.emit('ui_event', { type: 'scratch_recognition_started', model: visionModelDisplay() });
@@ -593,17 +604,46 @@ export function buildTutorMcp(session) {
             // 与 turnController 的自动识别共用同一份缓存：
             // 手动识别过后，后续轮次不必再重复调视觉模型（直到草稿图变化）
             const formatted = formatScratchForPrompt(parsed);
+            const elapsedMs = Date.now() - t0;
+            const model = visionModelDisplay();
+            let saved = null;
+            let publicRec = null;
+            try {
+              saved = insertScratchRecognition({
+                session_id: session.id,
+                problem_id: session.turnProblemId || session.currentProblemId || null,
+                user_id: session.userId || null,
+                student_id: session.studentId || null,
+                source: 'tool',
+                model,
+                image_dataurl: session.scratchImage,
+                strokes: Number(session.scratchStrokes) || 0,
+                raw_text: rawText,
+                parsed_json: JSON.stringify(parsed),
+                formatted_text: formatted,
+                confidence: parsed.confidence || 'medium',
+                elapsed_ms: elapsedMs,
+              });
+              if (Array.isArray(session._turnRecognitionIds)) session._turnRecognitionIds.push(saved.id);
+              publicRec = toPublicScratchRecognition(saved);
+            } catch { /* 落库失败不阻塞识别返回 */ }
             if (formatted) {
               session.scratchOcr = formatted;
               session.scratchOcrRevision = session.scratchRevision || null;
               session.scratchOcrAt = Date.now();
             }
-            session.emit('ui_event', { type: 'scratch_recognition_done', elapsed_ms: Date.now() - t0 });
+            session.emit('ui_event', {
+              type: 'scratch_recognition_done',
+              auto: false,
+              elapsed_ms: elapsedMs,
+              recognition: publicRec,
+            });
             return mcpOk({
               ...clean,
               ...(_fallback ? { raw: rawText } : {}),
-              elapsed_ms: Date.now() - t0,
-              model: visionModelDisplay()
+              recognition_id: saved?.id || null,
+              elapsed_ms: elapsedMs,
+              model,
             });
           } catch (e) {
             return mcpErr('草稿识别失败: ' + (e.message || String(e)));

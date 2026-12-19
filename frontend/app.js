@@ -4,12 +4,80 @@ var elChatInput = $("#chat-input");
 var elFinalAnswer = $("#final-answer");
 
 // ========== 模式切换（学生版 / 家长版）==========
-function setModeUI(mode) {
+// 统一的快捷按钮配置：学生模式 3 个，家长模式 4 个（全部使用线性 SVG 图标）
+var QUICK_ACTIONS = {
+  student: [
+    { action: "hint", label: "给个提示", icon: "#i-bulb", prompt: "给我一个提示，但不要直接告诉我答案" },
+    { action: "scratch", label: "检查草稿", icon: "#i-scan" },
+    { action: "level", label: "水平测评", icon: "#i-chart", prompt: "请评估我的解题水平，并指出我哪里需要加强" },
+  ],
+  parent: [
+    {
+      action: "explain",
+      label: "讲解思路",
+      icon: "#i-bulb",
+      prompt: "请面向家长详细讲解这道题的考查知识点、完整解题思路和标准答案，并告诉我孩子容易卡在哪里、怎么用提问一步步启发他。",
+    },
+    { action: "scratch", label: "分析草稿", icon: "#i-scan" },
+    {
+      action: "diagram",
+      label: "分步画图",
+      icon: "#i-pencil-ruler",
+      prompt: "请调用 generate_step_diagram 工具把这道题的解题过程按步骤画出来，方便我一步步讲给孩子听。",
+    },
+    {
+      action: "level",
+      label: "孩子学情",
+      icon: "#i-chart",
+      prompt: "请结合孩子的历史做题记录和学习档案，评估他近期的知识掌握情况和薄弱环节，并给我具体的家庭辅导建议。",
+    },
+  ],
+};
+
+function renderQuickActions(mode) {
+  var host = document.querySelector("#chat-quick-actions");
+  if (!host) return;
+  var items = QUICK_ACTIONS[mode === "parent" ? "parent" : "student"] || QUICK_ACTIONS.student;
+  host.innerHTML = "";
+  items.forEach(function (item) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "quick";
+    btn.dataset.action = item.action;
+    if (item.prompt) btn.dataset.prompt = item.prompt;
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "ic ic-sm");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    var use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    use.setAttribute("href", item.icon);
+    svg.appendChild(use);
+    btn.appendChild(svg);
+    btn.appendChild(document.createTextNode(item.label));
+    host.appendChild(btn);
+  });
+}
+
+function setModeUI(mode, opts) {
+  if (mode !== "parent" && mode !== "student") mode = "student";
   state.mode = mode;
-  localStorage.setItem("ai_mode", mode);
-  document
-    .querySelectorAll(".mode-btn")
-    .forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+  if (!opts || opts.persist !== false) {
+    if (typeof saveModeForUser === "function") saveModeForUser(mode);
+    try { localStorage.setItem("ai_mode", mode); } catch (e) { /* ignore */ }
+  }
+  document.querySelectorAll(".mode-btn").forEach((b) => {
+    const active = b.dataset.mode === mode;
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+  const aiPanel = document.querySelector(".panel-ai");
+  if (aiPanel) aiPanel.classList.toggle("mode-parent", mode === "parent");
+  renderQuickActions(mode);
+  const input = elChatInput || document.querySelector("#chat-input");
+  if (input) {
+    input.placeholder = mode === "parent"
+      ? "输入想了解的解题思路、辅导话术，或直接粘贴题目截图…"
+      : "问 AI 助教任何问题，或直接粘贴截图…";
+  }
 }
 
 // ========== 软键盘遮挡修复 ==========
@@ -41,8 +109,8 @@ function initApp() {
   // Markdown 初始化
   initMarked();
 
-  // 模式 UI 初始化
-  setModeUI(state.mode);
+  // 模式 UI 初始化（真实初始模式在 boot() 拿到登录态后按账号决定）
+  setModeUI(state.mode, { persist: false });
 
   // 模式切换按钮
   document.querySelectorAll(".mode-btn").forEach((btn) => {
@@ -114,32 +182,45 @@ function initApp() {
   // 提交答案按钮
   document.querySelector("#check-answer").addEventListener("click", submitAnswer);
 
-  // 快捷按钮
-  document.querySelectorAll(".quick").forEach((btn) => {
-    btn.addEventListener("click", async () => {
+  // 快捷按钮（事件委托挂一次，模式切换只重渲染内部按钮，避免重复绑定）
+  var elChatQuickActions = document.querySelector("#chat-quick-actions");
+  if (elChatQuickActions) {
+    elChatQuickActions.addEventListener("click", async (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest(".quick") : null;
+      if (!btn || !elChatQuickActions.contains(btn)) return;
       // 移动端：点击快捷按钮后自动切到 AI Tab
       if (typeof isMobile === "function" && isMobile()) {
         switchTab("ai");
       }
-      const prompt = btn.dataset.prompt;
-      // "检查过程"按钮：引导AI调用recognize_scratch查看草稿
-      if (prompt.includes("检查我刚才写在草稿区")) {
+      const action = btn.dataset.action;
+      const prompt = btn.dataset.prompt || "";
+      // 「检查草稿 / 分析草稿」：按当前模式分流触发提示词
+      if (action === "scratch" || (!action && prompt.includes("检查我刚才写在草稿区"))) {
         if (state.scratchStrokes.length === 0) {
-          addSystemMsg("📝 草稿板是空的，先写点演算过程再检查吧。");
+          addSystemMsg(
+            state.mode === "parent"
+              ? "📝 草稿板是空的，请先在草稿区写下孩子的演算过程再分析。"
+              : "📝 草稿板是空的，先写点演算过程再检查吧。",
+          );
           return;
         }
         if (state.turnInFlight) {
           addSystemMsg("⏳ AI正在处理中，请稍候...");
           return;
         }
-        addUserMsg("🔍 请检查我的草稿过程");
-        runTurn("请调用 recognize_scratch 工具识别我草稿板上的手写内容，仔细检查我的演算过程和答案是否正确。如果有错误，请用提问的方式引导我发现问题，不要直接告诉我正确答案。");
+        if (state.mode === "parent") {
+          addUserMsg("请分析孩子草稿上的演算过程");
+          runTurn("请调用 recognize_scratch 工具识别孩子草稿板上的手写内容，帮我逐步骤分析孩子的演算过程和答案是否正确、错因在哪里，并给出我可以怎么提问引导孩子订正的建议。");
+        } else {
+          addUserMsg("🔍 请检查我的草稿过程");
+          runTurn("请调用 recognize_scratch 工具识别我草稿板上的手写内容，仔细检查我的演算过程和答案是否正确。如果有错误，请用提问的方式引导我发现问题，不要直接告诉我正确答案。");
+        }
         return;
       }
       addUserMsg(prompt);
       runTurn(prompt);
     });
-  });
+  }
 
   // 清空对话历史（保留 session ID，类似 /clear）
   document.querySelector("#btn-clear-history").addEventListener("click", async () => {
@@ -456,6 +537,11 @@ function initApp() {
     if (window.XsolveAuth) {
       const user = await XsolveAuth.ready;
       if (!user) return;
+      // 按账号角色/偏好确定初始模式（家长首次登录默认进入家长模式）
+      const initialMode = typeof getInitialModeForUser === "function"
+        ? getInitialModeForUser(user)
+        : (user.role === "parent" ? "parent" : "student");
+      setModeUI(initialMode, { persist: false });
     }
     try {
       await loadProblems();
@@ -505,11 +591,15 @@ function initApp() {
     }
 
     // 尝试恢复当前角色的 session（刷新页面场景）
+    const modeBeforeRestore = state.mode;
     const savedSid = getSavedSessionId(state.mode);
     if (savedSid) {
       try {
         const restored = await restoreSession(savedSid);
         if (restored) {
+          if (restored.mode && restored.mode !== modeBeforeRestore) {
+            setModeUI(restored.mode, { persist: false });
+          }
           // 用 session 中记录的 currentProblemId 恢复到用户上次查看的题目
           if (restored.currentProblemId) {
             const idx = state.problems.findIndex((p) => p.id === restored.currentProblemId);
@@ -533,10 +623,12 @@ function initApp() {
     // 新建 session
     try {
       await createSession(state.mode);
+      // 以服务端返回的 data.mode 为准同步模式与 UI
+      setModeUI(state.mode, { persist: false });
       addSystemMsg(
         state.mode === "parent"
-          ? `👋 欢迎（家长版）！Claude Code session 已创建。我可以主动分析题目、给辅导思路，帮你引导孩子。`
-          : `👋 欢迎（学生版）！Claude Code session 已创建。我不会主动给你思路，自己先想；有问题再问我。`,
+          ? `👋 欢迎（家长版）！已进入「家长模式」，Claude Code session 已创建。我可以为你提供标准答案、完整解析与启发式辅导话术。`
+          : `👋 欢迎（学生版）！已进入「学生模式」，Claude Code session 已创建。我不会主动给你思路，自己先想；有问题再问我。`,
       );
     } catch (e) {
       addErrorMsg("创建会话失败: " + e.message);

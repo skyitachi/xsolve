@@ -172,11 +172,11 @@
     applyAcl(document);
     applyPageAcl();
 
-    if (user.role === "student") {
-      // 学生账号：锁死学生模式（模式切换本身由 data-acl 控制）
-      if (typeof setModeUI === "function" && typeof state !== "undefined") {
-        setModeUI("student");
-      }
+    if (typeof setModeUI === "function" && typeof state !== "undefined") {
+      var nextMode = typeof getInitialModeForUser === "function"
+        ? getInitialModeForUser(user)
+        : (user.role === "parent" ? "parent" : "student");
+      setModeUI(nextMode, { persist: false });
     }
 
     if (user.is_guest) showGuestBanner(user);
