@@ -35,7 +35,8 @@
 //      于是「板子第 6 键 = Ctrl+Z → 识别草稿」不再抢走键盘的 Ctrl+Z
 // v46：草稿识别结果卡片（准确/错误反馈 + 识别图片预览弹窗）与评估面板效果追踪
 // v47：家长模式（家长登录默认进入家长模式、按账号隔离模式偏好与提示词分流）
-const CACHE = 'xsolve-shell-v47';
+// v48：修复 index.html 聊天区残留重复快捷按钮与多余闭合标签
+const CACHE = 'xsolve-shell-v48';
 
 const SHELL = [
   '/',
