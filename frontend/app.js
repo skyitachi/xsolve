@@ -392,8 +392,12 @@ function initApp() {
     var prevW = elCanvas.width, prevH = elCanvas.height;
     if (on && !focusMap) focusMap = { k: 1, dx: 0, dy: 0 };
     document.documentElement.classList.toggle("work-focus", on);
-    // 退出：先把笔迹按精确逆搬回基准坐标，再让画布缩回去（顺序反了笔迹会跑到画布外）
-    if (!on) applyInverseFocusMap();
+    // 退出：先把笔迹按精确逆搬回基准坐标，并立即同步重绘缩回后的画布（避免等待 60ms 时画布与笔画错位）
+    if (!on) {
+      applyInverseFocusMap();
+      if (typeof resizeCanvas === "function") resizeCanvas();
+      if (typeof redrawScratch === "function") redrawScratch();
+    }
     if (FOCUS_BTN) {
       FOCUS_BTN.title = on ? "退出放大（Esc）" : "放大草稿区（铺满窗口，按 Esc 恢复）";
       FOCUS_BTN.setAttribute("aria-label", on ? "退出放大" : "放大草稿区");

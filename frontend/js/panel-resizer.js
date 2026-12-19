@@ -106,6 +106,7 @@
           document.removeEventListener("mouseup", onEnd);
           document.removeEventListener("touchend", onEnd);
           saveSizes();
+          if (typeof scheduleResize === "function") scheduleResize();
         }
 
         document.addEventListener("mousemove", onMove);

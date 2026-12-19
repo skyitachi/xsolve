@@ -42,15 +42,17 @@ function pointWidth(p) {
 }
 
 // 画一个点：点一下（tap）也应该留下痕迹，否则重放时点按会「消失」
-function drawDot(point, erase, color) {
-  ctx.save();
-  ctx.globalCompositeOperation = erase ? "destination-out" : "source-over";
-  ctx.fillStyle = color || "#111827";
-  const r = Math.max(0.5, (erase ? ERASER_WIDTH : pointWidth(point)) / 2);
-  ctx.beginPath();
-  ctx.arc(point.x, point.y, r, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+function drawDot(point, erase, color, targetCtx) {
+  const c = targetCtx || ctx;
+  c.save();
+  c.globalCompositeOperation = erase ? "destination-out" : "source-over";
+  c.fillStyle = color || "#111827";
+  const w = erase ? (point && point.w > 0 ? point.w : ERASER_WIDTH) : pointWidth(point);
+  const r = Math.max(0.5, w / 2);
+  c.beginPath();
+  c.arc(point.x, point.y, r, 0, Math.PI * 2);
+  c.fill();
+  c.restore();
 }
 
 function midOf(a, b) {
@@ -58,37 +60,38 @@ function midOf(a, b) {
 }
 
 // 增量绘制墨迹：从 st.ctrl 起把新采样点补画上去。
-// 实时书写与「尺寸变化后整笔重放」共用这一个函数 —— 保证重放出来的笔迹
+// 实时书写、尺寸变化重放与离屏导出共用这一个函数 —— 保证导出/重放出来的笔迹
 // 跟写字时看到的一模一样（否则画布 resize 后笔画会突然变细/变直）。
 // st = { head: false, ctrl: 0 }；done=true 表示这一笔已结束，要补收尾段。
-function paintInk(stroke, st, done) {
+function paintInk(stroke, st, done, targetCtx) {
   const pts = stroke.p;
   if (!pts || !pts.length) return;
+  const c = targetCtx || ctx;
   const erase = stroke.t === "eraser";
   const color = stroke.c || "#111827";
   const n = pts.length;
-  // 笔压只作用于画笔；橡皮固定 18px，避免压力大时一下擦掉半屏
-  const wOf = (p) => (erase ? ERASER_WIDTH : pointWidth(p));
+  // 笔压只作用于画笔；橡皮保留录制/缩放后的线宽（默认 18px），避免进出放大态时粗细失调
+  const wOf = (p) => (erase ? (p && p.w > 0 ? p.w : ERASER_WIDTH) : pointWidth(p));
 
   if (n === 1) {
-    if (!st.head) drawDot(pts[0], erase, color);
+    if (!st.head) drawDot(pts[0], erase, color, c);
     return;
   }
 
-  ctx.save();
-  ctx.globalCompositeOperation = erase ? "destination-out" : "source-over";
-  ctx.strokeStyle = erase ? "rgba(0,0,0,1)" : color;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
+  c.save();
+  c.globalCompositeOperation = erase ? "destination-out" : "source-over";
+  c.strokeStyle = erase ? "rgba(0,0,0,1)" : color;
+  c.lineCap = "round";
+  c.lineJoin = "round";
 
   // 起笔段：真实起点 → 前两点的中点
   if (!st.head) {
-    ctx.lineWidth = (wOf(pts[0]) + wOf(pts[1])) / 2;
+    c.lineWidth = (wOf(pts[0]) + wOf(pts[1])) / 2;
     const m = midOf(pts[0], pts[1]);
-    ctx.beginPath();
-    ctx.moveTo(pts[0].x, pts[0].y);
-    ctx.lineTo(m.x, m.y);
-    ctx.stroke();
+    c.beginPath();
+    c.moveTo(pts[0].x, pts[0].y);
+    c.lineTo(m.x, m.y);
+    c.stroke();
     st.head = true;
   }
 
@@ -97,29 +100,29 @@ function paintInk(stroke, st, done) {
   for (let i = Math.max(1, st.ctrl); i <= n - 2; i++) {
     const a = midOf(pts[i - 1], pts[i]);
     const b = midOf(pts[i], pts[i + 1]);
-    ctx.lineWidth = (wOf(pts[i - 1]) + 2 * wOf(pts[i]) + wOf(pts[i + 1])) / 4;
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.quadraticCurveTo(pts[i].x, pts[i].y, b.x, b.y);
-    ctx.stroke();
+    c.lineWidth = (wOf(pts[i - 1]) + 2 * wOf(pts[i]) + wOf(pts[i + 1])) / 4;
+    c.beginPath();
+    c.moveTo(a.x, a.y);
+    c.quadraticCurveTo(pts[i].x, pts[i].y, b.x, b.y);
+    c.stroke();
   }
   if (n - 2 > st.ctrl) st.ctrl = n - 2;
 
   // 收尾段：最后一个中点 → 真实终点，否则抬笔处会缺一小截
   if (done) {
     const a = midOf(pts[n - 2], pts[n - 1]);
-    ctx.lineWidth = wOf(pts[n - 1]);
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(pts[n - 1].x, pts[n - 1].y);
-    ctx.stroke();
+    c.lineWidth = wOf(pts[n - 1]);
+    c.beginPath();
+    c.moveTo(a.x, a.y);
+    c.lineTo(pts[n - 1].x, pts[n - 1].y);
+    c.stroke();
   }
-  ctx.restore();
+  c.restore();
 }
 
-// 整笔重放（画布尺寸变化、撤销后恢复画面）
-function drawStroke(stroke) {
-  paintInk(stroke, { head: false, ctrl: 0 }, true);
+// 整笔重放（画布尺寸变化、撤销后恢复画面、离屏导出）
+function drawStroke(stroke, targetCtx) {
+  paintInk(stroke, { head: false, ctrl: 0 }, true, targetCtx);
 }
 
 // 按 state.scratchStrokes 重放全部笔画（尺寸变化后恢复画面）
@@ -428,6 +431,10 @@ window.addEventListener("resize", scheduleResize);
 window.addEventListener("orientationchange", scheduleResize);
 // 面板滚动 / 页面滚动后画布在视口里的位置会变，缓存的 rect 必须失效
 window.addEventListener("scroll", invalidateRect, true);
+// 监听画布容器自身尺寸变化（拖拽面板分割条、展开/收起工具栏等不触发 window.resize）
+if (typeof ResizeObserver === "function" && elCanvas) {
+  new ResizeObserver(() => scheduleResize()).observe(elCanvas.parentElement || elCanvas);
+}
 
 document.querySelectorAll(".tool").forEach((btn) => {
   if (!btn.dataset.tool) return;
@@ -1340,62 +1347,72 @@ async function syncScratchToServer() {
 }
 
 // ========== 导出草稿图片 / 上传 ==========
-// 导出Canvas为白底黑字的清晰图片（JPEG压缩）
+// 直接从矢量笔画（state.scratchStrokes）离屏重放导出白底黑字 JPEG：
+//
+// 为什么绝不再用 drawImage(elCanvas, ...) 从屏幕位图裁切：
+//   1) 全屏放大态点「识别草稿」时，capture 阶段会先退出放大并把 state.scratchStrokes
+//      缩回小窗坐标，而 elCanvas 位图要等 60ms 后的 refit() 才重绘 —— 用新包围盒去裁旧位图，
+//      会把右下大半张草稿直接裁掉（线上实测 1188×526 只剩左上角四分之一）。
+//   2) 拖拽面板分割条、切 Tab 隐藏、多屏切换 dpr 或全屏边缘写字时，屏幕位图可能滞后或裁边；
+//      直接从 state.scratchStrokes 算包围盒并在离屏透明画布上重放（再合成白底），
+//      数据源与坐标系天然自洽，永不裁切、永不模糊、且橡皮擦 destination-out 语义 100% 一致。
 function exportScratchImage() {
-  // 用**画布像素尺寸**（elCanvas.width/height），不要用 getBoundingClientRect：
-  // 移动端在 AI Tab 上点「检查过程」时，「做题」面板是 display:none，
-  // rect 会量到 0×0，导出就成了一张空图 —— AI 看到的是空白草稿。
-  const w = elCanvas.width;
-  const h = elCanvas.height;
-  if (w < 2 || h < 2) return null; // 画布还没量过尺寸，宁可不发也别发空图
+  const strokes = state.scratchStrokes;
+  if (!Array.isArray(strokes) || strokes.length === 0) return null;
 
-  // ① 墨迹包围盒：整块画布导出时空白太多，视觉模型降采样后字只剩几个像素
-  //    —— 与原生端 exportImage() 的 inkBounds 裁剪同一策略（那边注释里记了
-  //    「9 被读成 6」的真凶）。全屏模式下画布更大，这一步比缩放还关键。
-  //    只统计画笔笔画；eraser 的点不代表有墨，算进去会把包围盒撑到全屏。
-  const dpr = window.devicePixelRatio || 1;
+  // ① 统计所有画笔墨迹的完整包围盒（矢量坐标系，不受屏幕画布尺寸或缩放瞬态限制）
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  for (const s of state.scratchStrokes) {
-    if (s.t === "eraser" || !s.p) continue;
+  let maxHalfW = PEN_WIDTH / 2;
+  for (const s of strokes) {
+    if (!s || s.t === "eraser" || !Array.isArray(s.p)) continue;
     for (const p of s.p) {
+      if (!p || !isFinite(p.x) || !isFinite(p.y)) continue;
       if (p.x < minX) minX = p.x;
       if (p.y < minY) minY = p.y;
       if (p.x > maxX) maxX = p.x;
       if (p.y > maxY) maxY = p.y;
+      const hw = pointWidth(p) / 2;
+      if (hw > maxHalfW) maxHalfW = hw;
     }
   }
-  let sx = 0, sy = 0, sw = w, sh = h;
-  if (isFinite(minX) && maxX > minX && maxY > minY) {
-    // 笔画坐标是 CSS 像素，画布是物理像素 —— 用 dpr 换算（与 resizeCanvas 一致）
-    const pad = 28 * dpr; // 留半个字高的边，否则起笔/落笔的圆头会被切掉
-    const ex = Math.min(w, maxX * dpr + pad);
-    const ey = Math.min(h, maxY * dpr + pad);
-    const bx = Math.max(0, minX * dpr - pad);
-    const by = Math.max(0, minY * dpr - pad);
-    if (ex - bx > 8 && ey - by > 8) { sx = bx; sy = by; sw = ex - bx; sh = ey - by; }
-  }
+  if (!isFinite(minX) || !isFinite(minY)) return null;
 
-  // ② 等比缩放到长边 1600：全屏画布可能是 3840×2160（整屏 × dpr），原尺寸 JPEG
-  //    动辄几 MB，白烧 vision token；长边 1600 足够看清手写细节。
-  //    ⚠️ 小字草稿要**放大**，不能只缩不放：只写了两三个小字时包围盒可能才 200pt 宽，
-  //    按 1:1 导出后长边只有几百像素，模型降采样后字糊成一团 —— 这也是「识别错」的来源之一。
-  //    上限放大 3 倍（与原生端 exportImage 的 1.5×scale 同量级），免得一个小点糊成大团。
+  const rawW = Math.max(1, maxX - minX);
+  const rawH = Math.max(1, maxY - minY);
+  // 按内容尺度留出合理留白，避免起落笔圆头贴边，也不至于全屏缩回后留白过大/过小
+  const pad = Math.max(16, Math.min(36, Math.max(rawW, rawH) * 0.04)) + maxHalfW;
+  const bx = minX - pad;
+  const by = minY - pad;
+  const srcW = rawW + pad * 2;
+  const srcH = rawH + pad * 2;
+
+  // ② 等比缩放到长边 1200~1600px：大草稿控制 token 开销，小字/缩回后的草稿放大至至少 1200px（上限 3 倍）保持手写笔迹清晰
   const MAX_EDGE = 1600;
-  const MIN_EDGE = 900;
-  const long = Math.max(sw, sh);
+  const MIN_EDGE = 1200;
+  const long = Math.max(srcW, srcH);
   const scale = long > MAX_EDGE ? MAX_EDGE / long
               : (long < MIN_EDGE ? Math.min(MIN_EDGE / long, 3) : 1);
-  const outW = Math.max(2, Math.round(sw * scale));
-  const outH = Math.max(2, Math.round(sh * scale));
+  const outW = Math.max(2, Math.round(srcW * scale));
+  const outH = Math.max(2, Math.round(srcH * scale));
 
+  // 先在透明离屏画布重放全部笔画（含橡皮 destination-out，只擦墨迹不破坏白纸）
+  const inkCanvas = document.createElement("canvas");
+  inkCanvas.width = outW;
+  inkCanvas.height = outH;
+  const ictx = inkCanvas.getContext("2d");
+  ictx.setTransform(scale, 0, 0, scale, -bx * scale, -by * scale);
+  ictx.lineCap = "round";
+  ictx.lineJoin = "round";
+  for (const s of strokes) drawStroke(s, ictx);
+
+  // 再合成到纯白底，导出高清晰 JPEG
   const off = document.createElement("canvas");
   off.width = outW;
   off.height = outH;
   const octx = off.getContext("2d");
   octx.fillStyle = "#ffffff";
   octx.fillRect(0, 0, outW, outH);
-  // 裁剪 + 等比缩放一步完成（不拉伸）：目标宽高按同一 scale 取整
-  octx.drawImage(elCanvas, sx, sy, sw, sh, 0, 0, outW, outH);
+  octx.drawImage(inkCanvas, 0, 0);
 
   return off.toDataURL("image/jpeg", 0.85);
 }
