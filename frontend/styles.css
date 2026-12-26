@@ -191,7 +191,9 @@ html, body {
 .layout {
   display: grid;
   grid-template-columns: var(--col1, 1.28fr) var(--resizer-v-w, 10px) var(--col2, 1fr);
-  grid-template-rows: var(--row1, 0.78fr) var(--resizer-h-h, 10px) var(--row2, 1.22fr);
+  /* 题目区按内容自适应高度（短题不再把上半屏撑空），长题最多占 45% 后内部滚动，
+     省出来的高度留给做题区 */
+  grid-template-rows: var(--row1, fit-content(45%)) var(--resizer-h-h, 10px) var(--row2, 1fr);
   gap: 0;
   padding: 12px 14px 14px;
   height: calc(100vh - var(--header-h));
@@ -495,7 +497,6 @@ html.work-hidden .work-restore-btn { display: inline-flex; }
   font-size: 16.5px;
   line-height: 1.8;
   color: var(--text);
-  max-width: 780px;
 }
 .problem-figure {
   flex: 1 0 auto;
