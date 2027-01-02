@@ -9,75 +9,99 @@
 <link rel="stylesheet" href="/design-tokens.css" />
 <script src="/js/auth.js"></script>
 <style>
-.container { width: 100%; max-width: 1180px; margin: 0 auto; padding: 24px 20px 56px; }
-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; gap: 12px; flex-wrap: wrap; }
-h1 { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; margin: 0; }
-.subtitle { color: var(--text-2); font-size: 13px; margin-top: 4px; }
-h2 { font-size: 15px; font-weight: 650; margin: 24px 0 10px; color: var(--text); letter-spacing: -0.01em; }
+.container { width: 100%; max-width: 1180px; margin: 0 auto; padding: 24px 22px 56px; }
+header.page-head { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 20px; gap: 12px; flex-wrap: wrap; }
+h1 { font-size: 22px; font-weight: 680; letter-spacing: -0.025em; margin: 0; }
+.subtitle { color: var(--text-2); font-size: 13px; margin-top: 5px; }
+h2 { font-size: 14.5px; font-weight: 650; margin: 26px 0 11px; color: var(--text); letter-spacing: -0.015em; }
+.sec-hint { font-size: 12px; color: var(--text-3); font-weight: 400; }
 .back-link {
   display: inline-flex; align-items: center; height: 30px; padding: 0 11px; border-radius: var(--r-sm);
   border: 1px solid var(--line); background: var(--surface); color: var(--text-2);
-  text-decoration: none; font-size: 12.5px; font-weight: 500;
+  text-decoration: none; font-size: 12.5px; font-weight: 500; box-shadow: var(--shadow-xs);
+  transition: background .15s var(--ease), color .15s var(--ease), border-color .15s var(--ease);
 }
-.back-link:hover { background: var(--surface-3); color: var(--text); text-decoration: none; }
+.back-link:hover { background: var(--surface-2); color: var(--text); border-color: var(--line-strong); text-decoration: none; }
 .head-nav { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
 .toolbar {
   display: flex; gap: 8px; align-items: center; margin-bottom: 18px; flex-wrap: wrap;
-  background: var(--surface); padding: 12px 14px; border-radius: var(--r-lg); box-shadow: var(--shadow-panel);
+  background: var(--surface); padding: 12px 15px; border-radius: var(--r-panel); box-shadow: var(--shadow-panel);
 }
 .toolbar select, .toolbar button {
   height: 34px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-sm);
   font-size: 13px; background: var(--surface); color: var(--text); font-family: inherit;
 }
-.toolbar button { cursor: pointer; font-weight: 500; }
-.toolbar button.primary { background: var(--cta); color: var(--cta-contrast); border-color: transparent; font-weight: 600; }
+.toolbar button { cursor: pointer; font-weight: 500; transition: background .15s var(--ease), transform .12s var(--ease); }
+.toolbar button:active { transform: scale(.97); }
+.toolbar button.primary { background: var(--cta); color: var(--cta-contrast); border-color: transparent; font-weight: 600; box-shadow: var(--shadow-cta); }
 .toolbar button.primary:hover { background: var(--cta-hover); }
-.toolbar button.ghost { background: var(--accent-soft); color: var(--accent); border-color: transparent; font-weight: 600; }
-.toolbar button.ghost:hover { background: #dbeafe; }
+.toolbar button.ghost { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); font-weight: 600; }
+.toolbar button.ghost:hover { background: var(--accent-soft-hover); }
 .toolbar button:disabled { opacity: 0.55; cursor: not-allowed; }
 
 /* Summary cards */
-.summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
-.summary-card { background: var(--surface); border-radius: var(--r-lg); padding: 16px; box-shadow: var(--shadow-panel); }
-.summary-card .label { font-size: 12px; color: var(--text-2); margin-bottom: 6px; }
-.summary-card .value { font-size: 26px; font-weight: 700; color: var(--text); line-height: 1.15; font-variant-numeric: tabular-nums; }
+.summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.summary-card {
+  background: var(--surface); border-radius: var(--r-panel); padding: 16px 18px; box-shadow: var(--shadow-panel);
+  transition: box-shadow .16s var(--ease), transform .16s var(--ease);
+}
+.summary-card:hover { box-shadow: var(--shadow-card-hover); transform: translateY(-1px); }
+.summary-card .label { font-size: 12px; font-weight: 500; color: var(--text-2); margin-bottom: 6px; }
+.summary-card .value { font-size: 26px; font-weight: 700; color: var(--text); line-height: 1.15; font-variant-numeric: tabular-nums; letter-spacing: -0.025em; }
 .summary-card .value small { font-size: 14px; color: var(--text-3); font-weight: 500; }
-.summary-card .sub { font-size: 12px; color: var(--text-3); margin-top: 4px; }
+.summary-card .sub { font-size: 12px; color: var(--text-3); margin-top: 5px; }
 
 /* 动笔（草稿）习惯 */
-.scratch-card { background: var(--surface); border-radius: var(--r-lg); padding: 16px 18px; box-shadow: var(--shadow-panel); }
-.scratch-kpis { display: flex; gap: 28px; flex-wrap: wrap; margin-bottom: 14px; }
+.scratch-card { background: var(--surface); border-radius: var(--r-panel); padding: 18px 20px; box-shadow: var(--shadow-panel); }
+.scratch-kpis { display: flex; gap: 32px; flex-wrap: wrap; margin-bottom: 14px; }
 .scratch-kpi .k { font-size: 12px; color: var(--text-2); }
-.scratch-kpi .v { font-size: 21px; font-weight: 700; color: var(--text); line-height: 1.2; font-variant-numeric: tabular-nums; }
+.scratch-kpi .v { font-size: 22px; font-weight: 700; color: var(--text); line-height: 1.2; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; margin-top: 2px; }
 .scratch-kpi .v small { font-size: 13px; color: var(--text-3); font-weight: 500; }
-.scratch-bar-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.scratch-bar-row { display: flex; align-items: center; gap: 12px; margin-top: 9px; }
 .scratch-bar-label { width: 104px; flex: none; font-size: 12.5px; color: var(--text-2); }
-.scratch-bar-track { flex: 1; height: 9px; background: var(--surface-3); border-radius: 999px; overflow: hidden; }
-.scratch-bar-fill { height: 100%; border-radius: 999px; }
-.scratch-bar-val { width: 68px; flex: none; text-align: right; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.scratch-note { margin-top: 12px; font-size: 12px; color: var(--text-3); border-top: 1px solid var(--line); padding-top: 10px; }
+.scratch-bar-track { flex: 1; height: 8px; background: var(--surface-3); border-radius: 999px; overflow: hidden; }
+.scratch-bar-fill { height: 100%; border-radius: 999px; transition: width .35s var(--ease); }
+.scratch-bar-val { width: 84px; flex: none; text-align: right; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.scratch-note { margin-top: 13px; font-size: 12.5px; color: var(--text-2); border-top: 1px solid var(--line-subtle); padding-top: 11px; }
 
 /* Profile narrative */
 .profile-card {
-  background: var(--surface); border-radius: var(--r-lg); padding: 16px 18px;
+  background: var(--surface); border-radius: var(--r-panel); padding: 18px 20px;
   box-shadow: var(--shadow-panel); border-left: 3px solid var(--accent);
 }
-.profile-card .narrative { font-size: 14px; color: var(--text); line-height: 1.7; }
-.profile-card .meta { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
-.tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
-.tag.gray { background: var(--surface-3); color: var(--text-2); font-weight: 500; }
-.profile-card .updated { font-size: 11.5px; color: var(--text-3); margin-top: 8px; }
+.profile-card .narrative { font-size: 14.5px; color: var(--text); line-height: 1.75; }
+.profile-card .meta { margin-top: 11px; display: flex; flex-wrap: wrap; gap: 6px; }
+.tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--accent); }
+.tag.gray { background: var(--surface-3); border-color: var(--line); color: var(--text-2); font-weight: 500; }
+.profile-card .updated { font-size: 11.5px; color: var(--text-3); margin-top: 9px; }
 
-/* Mastery heatmap */
-.mastery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 10px; }
-.mastery-cell { border-radius: var(--r-md); padding: 13px; color: #fff; position: relative; box-shadow: var(--shadow-sm); min-height: 92px; }
-.mastery-cell .topic { font-size: 13px; font-weight: 600; margin-bottom: 6px; word-break: break-all; }
-.mastery-cell .pct { font-size: 22px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
-.mastery-cell .detail { font-size: 11.5px; opacity: 0.9; margin-top: 6px; }
+/* Mastery heatmap（Crisp Studio 轻卡片 + 语义色条 + 进度条，克制护眼） */
+.mastery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 10px; }
+.mastery-cell {
+  background: var(--surface); border-radius: var(--r-lg); padding: 14px 15px;
+  color: var(--text); position: relative; box-shadow: var(--shadow-panel);
+  border-top: 3px solid var(--accent); min-height: 98px;
+  transition: box-shadow .16s var(--ease), transform .16s var(--ease);
+}
+.mastery-cell:hover { box-shadow: var(--shadow-card-hover); transform: translateY(-1px); }
+.mastery-cell.level-high { border-top-color: var(--ok); }
+.mastery-cell.level-mid  { border-top-color: var(--warn); }
+.mastery-cell.level-low  { border-top-color: var(--danger); }
+.mastery-cell .topic { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 8px; word-break: break-all; }
+.mastery-cell .pct { font-size: 22px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.mastery-cell.level-high .pct { color: var(--ok); }
+.mastery-cell.level-mid  .pct { color: var(--warn); }
+.mastery-cell.level-low  .pct { color: var(--danger); }
+.mastery-cell .m-bar { height: 5px; background: var(--surface-3); border-radius: 999px; margin-top: 9px; overflow: hidden; }
+.mastery-cell .m-fill { height: 100%; border-radius: 999px; }
+.mastery-cell.level-high .m-fill { background: var(--ok); }
+.mastery-cell.level-mid  .m-fill { background: var(--warn); }
+.mastery-cell.level-low  .m-fill { background: var(--danger); }
+.mastery-cell .detail { font-size: 11.5px; color: var(--text-3); margin-top: 7px; }
 
 /* Growth curve */
-.chart-card { background: var(--surface); border-radius: var(--r-lg); padding: 14px 18px; box-shadow: var(--shadow-panel); }
+.chart-card { background: var(--surface); border-radius: var(--r-panel); padding: 16px 20px; box-shadow: var(--shadow-panel); }
 .chart-card svg { width: 100%; height: auto; display: block; }
 
 /* Error distribution */
@@ -139,8 +163,39 @@ td.ans { font-family: var(--font-mono); font-size: 12px; max-width: 220px; overf
 </style>
 </head>
 <body>
+<header class="studio-topbar">
+  <div class="studio-topbar-left">
+    <a class="studio-brand" href="/" title="回到做题台">
+      <span class="studio-brand-mark">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z"/></svg>
+      </span>
+      <span class="studio-brand-name">小学AI做题助手</span>
+    </a>
+  </div>
+  <nav class="studio-seg-nav" aria-label="主导航">
+    <a class="studio-seg-pill" href="/">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+      <span>做题台</span>
+    </a>
+    <a class="studio-seg-pill" href="/wrong-book.html">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      <span>错题本</span>
+    </a>
+    <a class="studio-seg-pill active" href="/student-memory.html">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M9.5 3A2.5 2.5 0 0 0 7 5.5c-1.7.5-3 2-3 3.9 0 .8.2 1.5.6 2.1A3.5 3.5 0 0 0 6 18h.5A2.5 2.5 0 0 0 9 20.5c.6 0 1.1-.2 1.5-.5V4a2.5 2.5 0 0 0-1-1z"/><path d="M14.5 3A2.5 2.5 0 0 1 17 5.5c1.7.5 3 2 3 3.9 0 .8-.2 1.5-.6 2.1A3.5 3.5 0 0 1 18 18h-.5a2.5 2.5 0 0 1-2.5 2.5c-.6 0-1.1-.2-1.5-.5V4a2.5 2.5 0 0 1 1-1z"/></svg>
+      <span>学习档案</span>
+    </a>
+    <a class="studio-seg-pill" data-acl="family.children.view" href="/my-children.html">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      <span>我的孩子</span>
+    </a>
+  </nav>
+  <div class="studio-topbar-right topbar-actions">
+    <a class="studio-back" href="/index.html">返回做题台</a>
+  </div>
+</header>
 <div class="container">
-  <header>
+  <header class="page-head">
     <div>
       <h1>学习档案</h1>
       <p class="subtitle">AI 助教对这位学生跨会话的长期记忆（掌握度 · 成长 · 错因 · 画像）</p>
@@ -149,12 +204,11 @@ td.ans { font-family: var(--font-mono); font-size: 12px; max-width: 220px; overf
       <a class="back-link" data-acl="admin.student_eval" href="/student-eval.html">学生能力评估</a>
       <a class="back-link" data-acl="admin.eval" href="/eval.html">AI 质量评估</a>
       <a class="back-link" data-acl="family.children.view" href="/my-children.html" id="my-children-link">我的孩子</a>
-      <a class="back-link" href="/index.html">返回主应用</a>
     </div>
   </header>
 
   <div class="toolbar">
-    <label style="font-size:13px;color:#6b6b80;">统计区间</label>
+    <label style="font-size:13px;color:var(--text-2);font-weight:500;">统计区间</label>
     <select id="daysSelect" onchange="loadAll()">
       <option value="14">近 14 天</option>
       <option value="30" selected>近 30 天</option>
@@ -164,7 +218,7 @@ td.ans { font-family: var(--font-mono); font-size: 12px; max-width: 220px; overf
     <button class="primary" onclick="loadAll()">刷新</button>
     <button class="ghost" id="consolidateBtn" onclick="triggerConsolidate()" title="用 LLM 根据近期作答重新归纳学生画像">重新固化画像</button>
     <select id="childSelect" onchange="switchChild(this.value)" hidden style="margin-left:4px;"></select>
-    <span id="toolbarMsg" style="font-size:12px;color:#6b6b80;"></span>
+    <span id="toolbarMsg" style="font-size:12px;color:var(--text-2);"></span>
   </div>
 
   <div id="summarySection" class="summary-grid">
@@ -174,19 +228,19 @@ td.ans { font-family: var(--font-mono); font-size: 12px; max-width: 220px; overf
   <h2>学生画像</h2>
   <div id="profileSection"><div class="loading">加载中...</div></div>
 
-  <h2>掌握度热力图 <span style="font-size:12px;color:#9a9aab;font-weight:400;">（数字为主题掌握度，越低越需巩固）</span></h2>
+  <h2>掌握度热力图 <span class="sec-hint">（数字为主题掌握度，越低越需巩固）</span></h2>
   <div id="masteryGrid" class="mastery-grid"><div class="loading">加载中...</div></div>
 
-  <h2>成长曲线 <span style="font-size:12px;color:#9a9aab;font-weight:400;">（每日正确率）</span></h2>
+  <h2>成长曲线 <span class="sec-hint">（每日正确率）</span></h2>
   <div id="growthChart" class="chart-card"><div class="loading">加载中...</div></div>
 
   <h2>错因分布</h2>
   <div id="errorDist" class="error-dist"><div class="loading">加载中...</div></div>
 
-  <h2>动笔习惯 <span id="scratchInfo" style="font-size:12px;color:#9a9aab;font-weight:400;"></span></h2>
+  <h2>动笔习惯 <span id="scratchInfo" class="sec-hint"></span></h2>
   <div id="scratchStats" class="scratch-card"><div class="loading">加载中...</div></div>
 
-  <h2>答题流水 <span id="attemptCountInfo" style="font-size:12px;color:#9a9aab;font-weight:400;"></span></h2>
+  <h2>答题流水 <span id="attemptCountInfo" class="sec-hint"></span></h2>
   <div class="table-wrap attempts">
     <table>
       <thead>
@@ -197,20 +251,20 @@ td.ans { font-family: var(--font-mono); font-size: 12px; max-width: 220px; overf
   </div>
   <div id="attemptCards" class="attempt-cards"><div class="loading">加载中...</div></div>
 
-  <h2>AI 主动记忆 <span style="font-size:12px;color:#9a9aab;font-weight:400;">（助教观察到的习惯 / 偏好 / 里程碑）</span></h2>
+  <h2>AI 主动记忆 <span class="sec-hint">（助教观察到的习惯 / 偏好 / 里程碑）</span></h2>
   <div id="factsSection"><div class="loading">加载中...</div></div>
 </div>
 
 <script>
 const ERROR_TYPES = {
-  calculation: { label: '计算错误', color: '#efaa17' },
-  concept: { label: '概念错误', color: '#e8463a' },
-  comprehension: { label: '审题错误', color: '#e85d75' },
-  method: { label: '方法错误', color: '#8b5cf6' },
-  '计算': { label: '计算错误', color: '#efaa17' },
-  '概念': { label: '概念错误', color: '#e8463a' },
-  '审题': { label: '审题错误', color: '#e85d75' },
-  '方法': { label: '方法错误', color: '#8b5cf6' },
+  calculation: { label: '计算错误', color: 'var(--warn)' },
+  concept: { label: '概念错误', color: 'var(--danger)' },
+  comprehension: { label: '审题错误', color: 'var(--accent)' },
+  method: { label: '方法错误', color: 'var(--purple)' },
+  '计算': { label: '计算错误', color: 'var(--warn)' },
+  '概念': { label: '概念错误', color: 'var(--danger)' },
+  '审题': { label: '审题错误', color: 'var(--accent)' },
+  '方法': { label: '方法错误', color: 'var(--purple)' },
 };
 const KIND_LABELS = { observation: '观察', preference: '偏好', milestone: '里程碑' };
 
@@ -244,12 +298,11 @@ function relTime(ts) {
   if (diff < 86400) return `${Math.floor(diff / 3600)} 小时前`;
   return `${Math.floor(diff / 86400)} 天前`;
 }
-function masteryColor(pct) {
-  if (pct >= 80) return 'linear-gradient(135deg,#12b76a,#0a9e6a)';
-  if (pct >= 60) return 'linear-gradient(135deg,#f5b041,#efaa17)';
-  return 'linear-gradient(135deg,#f56b5a,#e8463a)';
+function masteryLevel(pct) {
+  if (pct >= 80) return 'level-high';
+  if (pct >= 60) return 'level-mid';
+  return 'level-low';
 }
-function masterySolid(pct) { return pct >= 80 ? '#0a9e6a' : pct >= 60 ? '#efaa17' : '#e8463a'; }
 
 async function loadAll() {
   const days = document.getElementById('daysSelect').value;
@@ -326,9 +379,10 @@ function renderMastery(mastery) {
   }
   const sorted = [...mastery].sort((a, b) => a.mastery - b.mastery);
   el.innerHTML = sorted.map(m => `
-    <div class="mastery-cell" style="background:${masteryColor(m.mastery)}" title="${esc(m.topic)}：${m.correct}/${m.attempts} 题正确，最近 ${relTime(m.last_seen)}">
+    <div class="mastery-cell ${masteryLevel(m.mastery)}" title="${esc(m.topic)}：${m.correct}/${m.attempts} 题正确，最近 ${relTime(m.last_seen)}">
       <div class="topic">${esc(m.topic)}</div>
       <div class="pct">${m.mastery}%</div>
+      <div class="m-bar"><div class="m-fill" style="width:${Math.max(4, Math.min(100, m.mastery))}%"></div></div>
       <div class="detail">${m.correct}/${m.attempts} 题 · ${relTime(m.last_seen)}</div>
     </div>
   `).join('');
@@ -350,8 +404,8 @@ function renderGrowth(daily) {
   let grid = '';
   for (const g of [0, 50, 100]) {
     const gy = y(g);
-    grid += `<line x1="${padL}" y1="${gy}" x2="${W - padR}" y2="${gy}" stroke="#e8e8ee" stroke-width="1"/>`;
-    grid += `<text x="${padL - 6}" y="${gy + 4}" text-anchor="end" font-size="10" fill="#9a9aab">${g}%</text>`;
+    grid += `<line x1="${padL}" y1="${gy}" x2="${W - padR}" y2="${gy}" stroke="var(--line)" stroke-width="1"/>`;
+    grid += `<text x="${padL - 6}" y="${gy + 4}" text-anchor="end" font-size="10" fill="var(--text-3)">${g}%</text>`;
   }
 
   const pts = daily.map((d, i) => `${x(i)},${y(d.rate)}`).join(' ');
@@ -361,25 +415,25 @@ function renderGrowth(daily) {
   const dots = daily.map((d, i) => {
     const show = n <= 12 || i === 0 || i === n - 1;
     const cx = x(i), cy = y(d.rate);
-    return `<circle cx="${cx}" cy="${cy}" r="3.5" fill="#4b3fe3"><title>${d.day}：${d.rate}%（${d.correct}/${d.total}）</title></circle>`
-      + (show ? `<text x="${cx}" y="${cy - 9}" text-anchor="middle" font-size="10" fill="#4b3fe3">${d.rate}%</text>
-        <text x="${cx}" y="${H - padB + 14}" text-anchor="middle" font-size="9" fill="#9a9aab">${d.day.slice(5)}</text>` : '');
+    return `<circle cx="${cx}" cy="${cy}" r="3.5" fill="var(--accent)"><title>${d.day}：${d.rate}%（${d.correct}/${d.total}）</title></circle>`
+      + (show ? `<text x="${cx}" y="${cy - 9}" text-anchor="middle" font-size="10" font-weight="600" fill="var(--accent)">${d.rate}%</text>
+        <text x="${cx}" y="${H - padB + 14}" text-anchor="middle" font-size="9" fill="var(--text-3)">${d.day.slice(5)}</text>` : '');
   }).join('');
 
   el.innerHTML = `
     <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="每日正确率成长曲线">
       <defs>
         <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#4b3fe3" stop-opacity="0.22"/>
-          <stop offset="100%" stop-color="#4b3fe3" stop-opacity="0.02"/>
+          <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.18"/>
+          <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.01"/>
         </linearGradient>
       </defs>
       ${grid}
       ${n > 1 ? `<polygon points="${area}" fill="url(#areaGrad)"/>` : ''}
-      ${n > 1 ? `<polyline points="${pts}" fill="none" stroke="#4b3fe3" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>` : ''}
+      ${n > 1 ? `<polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>` : ''}
       ${dots}
     </svg>
-    <div style="font-size:12px;color:#9a9aab;margin-top:0.25rem;text-align:center;">共 ${n} 天有答题记录 · 圆点悬停可看当天明细</div>
+    <div style="font-size:12px;color:var(--text-3);margin-top:0.35rem;text-align:center;">共 ${n} 天有答题记录 · 圆点悬停可看当天明细</div>
   `;
 }
 
@@ -390,7 +444,7 @@ function renderErrorDist(dist) {
     return;
   }
   el.innerHTML = dist.map(d => {
-    const info = ERROR_TYPES[d.error_type] || { label: d.error_type, color: '#6b6b80' };
+    const info = ERROR_TYPES[d.error_type] || { label: d.error_type, color: 'var(--text-3)' };
     return `
       <div class="error-chip">
         <div class="error-dot" style="background:${info.color}"></div>
@@ -430,7 +484,7 @@ function renderScratch(s) {
     <div class="scratch-bar-row">
       <div class="scratch-bar-label">${label}</div>
       <div class="scratch-bar-track"><div class="scratch-bar-fill" style="width:${acc == null ? 0 : acc}%;background:${color};"></div></div>
-      <div class="scratch-bar-val">${acc == null ? '—' : acc + '%'}<span style="color:#9a9aab;font-weight:400;"> · ${n}次</span></div>
+      <div class="scratch-bar-val">${acc == null ? '—' : acc + '%'}<span style="color:var(--text-3);font-weight:400;"> · ${n}次</span></div>
     </div>`;
 
   let note = '';
@@ -461,8 +515,8 @@ function renderScratch(s) {
         <div class="v">${s.turns_recognized || 0}<small> 轮</small></div>
       </div>
     </div>
-    ${bar('动笔作答', withN, withAcc, '#0a9e6a')}
-    ${bar('不动笔作答', withoutN, withoutAcc, '#efaa17')}
+    ${bar('动笔作答', withN, withAcc, 'var(--ok)')}
+    ${bar('不动笔作答', withoutN, withoutAcc, 'var(--warn)')}
     ${note ? `<div class="scratch-note">${esc(note)}</div>` : ''}
   `;
 }

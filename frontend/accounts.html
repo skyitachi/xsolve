@@ -9,60 +9,61 @@
   <meta name="color-scheme" content="light" />
   <link rel="stylesheet" href="/design-tokens.css" />
   <style>
-    .container { max-width: 1200px; margin: 0 auto; padding: 24px 18px calc(48px + env(safe-area-inset-bottom, 0px)); }
-    header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
-    h1 { font-size: 21px; font-weight: 650; letter-spacing: -0.02em; margin: 0 0 4px; }
+    .container { max-width: 1200px; margin: 0 auto; padding: 24px 22px calc(56px + env(safe-area-inset-bottom, 0px)); }
+    header.page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+    h1 { font-size: 22px; font-weight: 680; letter-spacing: -0.025em; margin: 0 0 5px; }
     .subtitle { margin: 0; color: var(--text-2); font-size: 13px; }
-    .head-nav { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    .back-link {
-      display: inline-flex; align-items: center; height: 30px; padding: 0 11px; border-radius: var(--r-sm);
-      border: 1px solid var(--line); background: var(--surface); color: var(--text-2);
-      text-decoration: none; font-size: 12.5px; font-weight: 500;
-    }
-    .back-link:hover { background: var(--surface-3); color: var(--text); text-decoration: none; }
-    h2 { font-size: 15px; font-weight: 650; margin: 24px 0 10px; }
+    h2 { font-size: 14.5px; font-weight: 650; margin: 26px 0 11px; letter-spacing: -0.015em; }
     h2 .hint { font-size: 12px; color: var(--text-3); font-weight: 400; }
 
-    .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
-    .scard { background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-panel); padding: 13px 15px; }
-    .scard .v { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
-    .scard .k { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+    .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+    .scard {
+      background: var(--surface); border-radius: var(--r-panel); box-shadow: var(--shadow-panel); padding: 15px 16px;
+      transition: box-shadow .16s var(--ease), transform .16s var(--ease);
+    }
+    .scard:hover { box-shadow: var(--shadow-card-hover); transform: translateY(-1px); }
+    .scard .v { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.025em; }
+    .scard .k { font-size: 12px; color: var(--text-2); margin-top: 3px; }
 
     .toolbar {
       display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
-      background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-panel); padding: 12px 14px; margin-top: 16px;
+      background: var(--surface); border-radius: var(--r-panel); box-shadow: var(--shadow-panel); padding: 12px 15px; margin-top: 16px;
     }
-    button {
+    .container button {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
       font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
-      height: 34px; padding: 0 12px; border-radius: var(--r-sm);
+      height: 34px; padding: 0 13px; border-radius: var(--r-sm);
       border: 1px solid var(--line-strong); background: var(--surface); color: var(--text);
-      touch-action: manipulation; transition: background .14s var(--ease);
+      box-shadow: var(--shadow-xs);
+      touch-action: manipulation; transition: background .14s var(--ease), border-color .14s var(--ease), transform .12s var(--ease);
     }
-    button:hover { background: var(--surface-3); }
-    button.primary { background: var(--cta); border-color: transparent; color: var(--cta-contrast); font-weight: 600; }
-    button.primary:hover { background: var(--cta-hover); color: var(--cta-contrast); }
-    button.danger { color: var(--danger); border-color: rgba(220,38,38,0.28); }
-    button.danger:hover { background: var(--danger-soft); border-color: var(--danger); }
-    button.sm { height: 28px; padding: 0 9px; font-size: 12px; }
-    button:disabled { opacity: .5; cursor: default; }
+    .container button:hover { background: var(--surface-2); border-color: rgba(15, 23, 42, 0.22); }
+    .container button:active { transform: scale(.97); }
+    .container button.primary { background: var(--cta); border-color: transparent; color: var(--cta-contrast); font-weight: 600; box-shadow: var(--shadow-cta); }
+    .container button.primary:hover { background: var(--cta-hover); color: var(--cta-contrast); }
+    .container button.danger { color: var(--danger); border-color: var(--danger-border); }
+    .container button.danger:hover { background: var(--danger-soft); border-color: var(--danger); }
+    .container button.sm { height: 28px; padding: 0 9px; font-size: 12px; }
+    .container button:disabled { opacity: .5; cursor: default; transform: none; }
     select, input { font: inherit; height: 34px; padding: 0 10px; font-size: 13.5px; }
 
     .msg { font-size: 12.5px; color: var(--text-2); flex: 1 1 100%; min-height: 16px; }
     .msg.err { color: var(--danger); }
     .msg.ok { color: var(--ok); }
 
-    .table-wrap { overflow-x: auto; border-radius: var(--r-lg); box-shadow: var(--shadow-panel); background: var(--surface); }
+    .table-wrap { overflow-x: auto; border-radius: var(--r-panel); box-shadow: var(--shadow-panel); background: var(--surface); }
     table { width: 100%; border-collapse: collapse; min-width: 860px; }
-    th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); font-size: 13px; white-space: nowrap; }
+    th, td { text-align: left; padding: 10px 13px; border-bottom: 1px solid var(--line); font-size: 13px; white-space: nowrap; }
     th { background: var(--surface-2); color: var(--text-2); font-weight: 600; position: sticky; top: 0; }
+    tbody tr:hover { background: var(--surface-2); }
     tr:last-child td { border-bottom: 0; }
     tr.disabled-row td { opacity: .55; }
-    .badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--surface-3); color: var(--text-2); }
-    .badge.admin { background: #f3e8ff; color: #6d28d9; }
-    .badge.parent { background: var(--accent-soft); color: var(--accent); }
-    .badge.student { background: var(--ok-soft); color: var(--ok); }
-    .badge.guest { background: var(--warn-soft); color: var(--warn); }
-    .badge.off { background: var(--danger-soft); color: var(--danger); }
+    .badge { font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--surface-3); color: var(--text-2); border: 1px solid var(--line); }
+    .badge.admin { background: var(--purple-soft); color: var(--purple); border-color: var(--purple-border); }
+    .badge.parent { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); }
+    .badge.student { background: var(--ok-soft); color: var(--ok); border-color: var(--ok-border); }
+    .badge.guest { background: var(--warn-soft); color: var(--warn); border-color: var(--warn-border); }
+    .badge.off { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-border); }
     .acts { display: flex; gap: 5px; flex-wrap: wrap; }
     .empty { color: var(--text-3); font-size: 13px; padding: 18px; text-align: center; }
     .muted { color: var(--text-3); font-size: 12.5px; }
@@ -75,32 +76,51 @@
   </style>
 </head>
 <body data-acl-page="admin.accounts">
+<header class="studio-topbar">
+  <div class="studio-topbar-left">
+    <a class="studio-brand" href="/" title="回到做题台">
+      <span class="studio-brand-mark">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z"/></svg>
+      </span>
+      <span class="studio-brand-name">小学AI做题助手</span>
+    </a>
+  </div>
+  <nav class="studio-seg-nav" aria-label="管理导航">
+    <a class="studio-seg-pill" data-acl="admin.settings" href="/settings.html">模型配置</a>
+    <a class="studio-seg-pill" data-acl="admin.prompts" href="/prompts.html">Prompt 管理</a>
+    <a class="studio-seg-pill active" data-acl="admin.accounts" href="/accounts.html">账号管理</a>
+    <a class="studio-seg-pill" data-acl="admin.eval" href="/eval.html">AI 评估</a>
+    <a class="studio-seg-pill" data-acl="admin.student_eval" href="/student-eval.html">学生评估</a>
+  </nav>
+  <div class="studio-topbar-right topbar-actions">
+    <a class="studio-back" href="/index.html">返回做题台</a>
+  </div>
+</header>
 <div class="container">
-  <header>
+  <header class="page-head">
     <div>
-      <h1>🗂 账号管理</h1>
+      <h1>账号管理</h1>
       <p class="subtitle">管理本机所有账号：重置密码 · 启用停用 · 管理员权限 · 删除 · 审计日志</p>
-    </div>
-    <div class="head-nav">
-      <a class="back-link" href="/eval.html">📊 评估面板</a>
-      <a class="back-link" href="/prompts.html">📝 Prompt 管理</a>
-      <a class="back-link" href="/settings.html">🔑 模型配置</a>
-      <a class="back-link" href="/index.html">返回主应用</a>
-      <span class="topbar-actions" style="display:inline-flex;gap:6px;align-items:center;"></span>
     </div>
   </header>
 
   <div class="summary" id="summary"></div>
 
   <div class="toolbar">
-    <button class="primary" id="btnCreate">➕ 新建账号</button>
-    <button id="btnPurgeGuests">🧹 清理到期游客</button>
+    <button class="primary" id="btnCreate">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      <span>新建账号</span>
+    </button>
+    <button id="btnPurgeGuests">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
+      <span>清理到期游客</span>
+    </button>
     <select id="roleFilter">
       <option value="">全部角色</option>
       <option value="student">学生</option>
       <option value="parent">家长</option>
     </select>
-    <label style="display:inline-flex;gap:6px;align-items:center;font-size:13px;color:#6b6b80;">
+    <label style="display:inline-flex;gap:6px;align-items:center;font-size:13px;color:var(--text-2);">
       <input type="checkbox" id="showGuests" style="width:auto;" checked /> 显示游客
     </label>
     <button id="btnRefresh">刷新</button>
@@ -155,7 +175,7 @@
 </div>
 
 <dialog id="createDialog">
-  <h3>➕ 新建账号</h3>
+  <h3>新建账号</h3>
   <label for="c-role">角色</label>
   <select id="c-role">
     <option value="student">学生</option>

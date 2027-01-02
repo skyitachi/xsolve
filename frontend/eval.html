@@ -12,34 +12,39 @@
 <link rel="stylesheet" href="/design-tokens.css" />
 <script defer src="/js/pwa.js"></script>
 <style>
-.container { width: 100%; max-width: 1240px; margin: 0 auto; padding: 24px 20px 48px; }
-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; gap: 12px; flex-wrap: wrap; }
-h1 { font-size: 21px; font-weight: 650; letter-spacing: -0.02em; margin: 0; }
-h2 { font-size: 15px; font-weight: 650; margin: 22px 0 10px; }
-.back-link {
-  display: inline-flex; align-items: center; height: 30px; padding: 0 11px; border-radius: var(--r-sm);
-  border: 1px solid var(--line); background: var(--surface); color: var(--text-2);
-  text-decoration: none; font-size: 12.5px; font-weight: 500;
-}
-.back-link:hover { background: var(--surface-3); color: var(--text); text-decoration: none; }
+.container { width: 100%; max-width: 1240px; margin: 0 auto; padding: 24px 22px 56px; }
+header.page-head { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 20px; gap: 12px; flex-wrap: wrap; }
+h1 { font-size: 22px; font-weight: 680; letter-spacing: -0.025em; margin: 0; }
+.subtitle { color: var(--text-2); font-size: 13px; margin: 5px 0 0; }
+h2 { font-size: 14.5px; font-weight: 650; margin: 26px 0 11px; letter-spacing: -0.015em; }
+.sec-hint { font-size: 12.5px; color: var(--text-3); font-weight: 400; }
 .filter-bar {
   display: flex; gap: 8px; align-items: center; margin-bottom: 18px; flex-wrap: wrap;
-  background: var(--surface); padding: 12px 14px; border-radius: var(--r-lg); box-shadow: var(--shadow-panel);
+  background: var(--surface); padding: 12px 15px; border-radius: var(--r-panel); box-shadow: var(--shadow-panel);
 }
-.filter-bar select, .filter-bar button { height: 34px; padding: 0 12px; font-size: 13px; border-radius: var(--r-sm); }
-.filter-bar button { cursor: pointer; background: var(--cta); color: var(--cta-contrast); border: none; font-weight: 600; }
+.filter-bar select, .filter-bar button { height: 34px; padding: 0 13px; font-size: 13px; border-radius: var(--r-sm); }
+.filter-bar button { cursor: pointer; background: var(--cta); color: var(--cta-contrast); border: none; font-weight: 600; box-shadow: var(--shadow-cta); transition: background .15s var(--ease), transform .12s var(--ease); }
 .filter-bar button:hover { background: var(--cta-hover); }
+.filter-bar button:active { transform: scale(.97); }
 
 .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 18px; }
-.summary-card { background: var(--surface); border-radius: var(--r-lg); padding: 16px; box-shadow: var(--shadow-panel); }
-.summary-card .label { font-size: 12px; color: var(--text-2); margin-bottom: 6px; }
-.summary-card .value { font-size: 25px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+.summary-card {
+  background: var(--surface); border-radius: var(--r-panel); padding: 16px 18px; box-shadow: var(--shadow-panel);
+  transition: box-shadow .16s var(--ease), transform .16s var(--ease);
+}
+.summary-card:hover { box-shadow: var(--shadow-card-hover); transform: translateY(-1px); }
+.summary-card .label { font-size: 12px; font-weight: 500; color: var(--text-2); margin-bottom: 6px; }
+.summary-card .value { font-size: 25px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; letter-spacing: -0.025em; }
 .summary-card .sub { font-size: 12px; color: var(--text-3); margin-top: 4px; }
 .summary-card .token-breakdown { margin-top: 6px; font-size: 12px; color: var(--text-3); }
 .summary-card .token-breakdown span { display: inline-block; margin-right: 8px; }
 
 .dim-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 18px; }
-.dim-card { background: var(--surface); border-radius: var(--r-md); padding: 14px; box-shadow: var(--shadow-panel); border-left: 3px solid var(--accent); }
+.dim-card {
+  background: var(--surface); border-radius: var(--r-lg); padding: 15px; box-shadow: var(--shadow-panel);
+  border-left: 3px solid var(--accent); transition: box-shadow .16s var(--ease), transform .16s var(--ease);
+}
+.dim-card:hover { box-shadow: var(--shadow-card-hover); transform: translateY(-1px); }
 .dim-card .dim-name { font-size: 12px; color: var(--text-2); margin-bottom: 4px; }
 .dim-card .dim-score { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .dim-card .dim-bar { height: 5px; background: var(--surface-3); border-radius: 999px; margin-top: 8px; overflow: hidden; }
@@ -98,7 +103,7 @@ tbody tr:hover { background: var(--surface-2); }
 .session-detail-section .ds-value { font-size: 13px; }
 .trigger-btn {
   padding: 5px 10px; border: none; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;
-  background: var(--ok); color: #fff; transition: filter 0.15s;
+  background: var(--ok); color: var(--cta-contrast); transition: filter 0.15s;
 }
 .trigger-btn:hover { filter: brightness(1.06); }
 .trigger-btn:disabled { opacity: .45; cursor: not-allowed; }
@@ -113,7 +118,7 @@ tbody tr:hover { background: var(--surface-2); }
   background: var(--surface); cursor: pointer; font-size: 13px; color: var(--text); min-width: 34px;
 }
 .pagination button:hover:not(:disabled) { background: var(--surface-3); }
-.pagination button.active { background: var(--cta); color: #fff; border-color: transparent; font-weight: 600; }
+.pagination button.active { background: var(--cta); color: var(--cta-contrast); border-color: transparent; font-weight: 600; }
 .pagination button:disabled { opacity: 0.4; cursor: not-allowed; }
 .pagination .page-info { font-size: 12.5px; color: var(--text-3); margin: 0 6px; }
 .pagination select { height: 32px; padding: 0 8px; font-size: 13px; }
@@ -121,17 +126,17 @@ tbody tr:hover { background: var(--surface-2); }
 /* Mobile turn cards */
 .turn-cards { display: none; }
 .turn-card {
-  background: #fff; border-radius: 10px; padding: 0.875rem; margin-bottom: 0.5rem;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+  background: var(--surface); border-radius: var(--r-lg); padding: 14px; margin-bottom: 8px;
+  box-shadow: var(--shadow-panel);
 }
-.turn-card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; }
-.turn-card-meta { font-size: 12px; color: #8b8b9a; }
+.turn-card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.turn-card-meta { font-size: 12px; color: var(--text-3); }
 .turn-card-role { font-weight: 600; font-size: 13px; }
-.turn-card-msg { font-size: 12px; color: #4a4a5e; margin: 0.25rem 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.turn-card-msg .msg-label { color: #8b8b9a; margin-right: 4px; }
-.turn-card-scores { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 0.5rem; }
-.turn-card-toggle { color: #4b3fe3; font-size: 12px; cursor: pointer; margin-top: 0.5rem; }
-.turn-card-detail { display: none; margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px solid #eee; }
+.turn-card-msg { font-size: 12px; color: var(--text-2); margin: 4px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.turn-card-msg .msg-label { color: var(--text-3); margin-right: 4px; }
+.turn-card-scores { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 8px; }
+.turn-card-toggle { color: var(--accent); font-size: 12px; font-weight: 500; cursor: pointer; margin-top: 8px; }
+.turn-card-detail { display: none; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 .turn-card-detail.open { display: block; }
 
 /* ========== Mobile responsive ========== */
@@ -375,16 +380,31 @@ tbody tr:hover { background: var(--surface-2); }
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
   </defs>
 </svg>
+<header class="studio-topbar">
+  <div class="studio-topbar-left">
+    <a class="studio-brand" href="/" title="回到做题台">
+      <span class="studio-brand-mark">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z"/></svg>
+      </span>
+      <span class="studio-brand-name">小学AI做题助手</span>
+    </a>
+  </div>
+  <nav class="studio-seg-nav" aria-label="管理导航">
+    <a class="studio-seg-pill" data-acl="admin.settings" href="/settings.html">模型配置</a>
+    <a class="studio-seg-pill" data-acl="admin.prompts" href="/prompts.html">Prompt 管理</a>
+    <a class="studio-seg-pill" data-acl="admin.accounts" href="/accounts.html">账号管理</a>
+    <a class="studio-seg-pill active" data-acl="admin.eval" href="/eval.html">AI 评估</a>
+    <a class="studio-seg-pill" data-acl="admin.student_eval" href="/student-eval.html">学生评估</a>
+  </nav>
+  <div class="studio-topbar-right topbar-actions">
+    <a class="studio-back" href="/index.html">返回做题台</a>
+  </div>
+</header>
 <div class="container">
-  <header>
+  <header class="page-head">
     <div>
-      <h1>xsolve 评估面板</h1>
-      <p style="color:#6b6b80;font-size:13px;margin-top:4px;">Turn 级 + Session 级 LLM Judge 自动评分与质量追踪</p>
-    </div>
-    <div style="display:flex;gap:1rem;align-items:center;">
-      <a class="back-link" href="/student-eval.html">学生评估</a>
-      <a class="back-link" href="/prompts.html">Prompt 管理</a>
-      <a class="back-link" href="/index.html">← 返回主应用</a>
+      <h1>AI 质量评估面板</h1>
+      <p class="subtitle">Turn 级 + Session 级 LLM Judge 自动评分与草稿识别效果追踪</p>
     </div>
   </header>
 
@@ -412,7 +432,7 @@ tbody tr:hover { background: var(--surface-2); }
   </div>
 
   <div id="sessionListSection">
-    <h2>Session 列表 <span id="sessionCountInfo" style="font-size:13px;color:#6b6b80;font-weight:400;"></span></h2>
+    <h2>Session 列表 <span id="sessionCountInfo" class="sec-hint"></span></h2>
     <div class="session-table-wrap">
       <table class="session-table">
         <thead>
@@ -487,7 +507,7 @@ tbody tr:hover { background: var(--surface-2); }
     <div id="scratchPagination" class="pagination"></div>
   </div>
 
-  <h2>Turn 列表 <span id="turnPageInfo" style="font-size:13px;color:#6b6b80;font-weight:400;"></span></h2>
+  <h2>Turn 列表 <span id="turnPageInfo" class="sec-hint"></span></h2>
   <div class="turn-table-wrap">
     <table>
       <thead>
@@ -605,7 +625,7 @@ async function loadDashboard() {
     </div>
     <div class="summary-card">
       <div class="label">LLM Judge 总均分</div>
-      <div class="value">${overallAvg}<span style="font-size:1rem;color:#6b6b80">/5</span></div>
+      <div class="value">${overallAvg}<span style="font-size:1rem;color:var(--text-3)">/5</span></div>
     </div>
     <div class="summary-card">
       <div class="label">Token 总消耗</div>
@@ -622,11 +642,11 @@ async function loadDashboard() {
   const dimHtml = Object.entries(DIMENSIONS).map(([key, label]) => {
     const val = data.llm_judge_avg?.[key];
     const pct = val ? (val / 5 * 100) : 0;
-    const color = val >= 4 ? '#1dc981' : val >= 3 ? '#efaa17' : val ? '#e8463a' : '#e0e0e6';
+    const color = val >= 4 ? 'var(--ok)' : val >= 3 ? 'var(--warn)' : val ? 'var(--danger)' : 'var(--line-strong)';
     return `
       <div class="dim-card">
         <div class="dim-name">${label}</div>
-        <div class="dim-score">${val ? val.toFixed(2) : '-'}<span style="font-size:0.85rem;color:#6b6b80">/5</span></div>
+        <div class="dim-score">${val ? val.toFixed(2) : '-'}<span style="font-size:0.85rem;color:var(--text-3)">/5</span></div>
         <div class="dim-bar"><div class="dim-fill" style="width:${pct}%;background:${color}"></div></div>
       </div>
     `;
@@ -717,11 +737,11 @@ async function loadSessionEval() {
   const sessionDimHtml = Object.entries(SESSION_DIMENSIONS).map(([key, label]) => {
     const val = sessionJudgeAvg[key];
     const pct = val ? (val / 5 * 100) : 0;
-    const color = val >= 4 ? '#1dc981' : val >= 3 ? '#efaa17' : val ? '#e8463a' : '#e0e0e6';
+    const color = val >= 4 ? 'var(--ok)' : val >= 3 ? 'var(--warn)' : val ? 'var(--danger)' : 'var(--line-strong)';
     return `
       <div class="session-dim-card">
         <div class="dim-name">${label}</div>
-        <div class="dim-score">${val ? val.toFixed(2) : '-'}<span style="font-size:0.85rem;color:#6b6b80">/5</span></div>
+        <div class="dim-score">${val ? val.toFixed(2) : '-'}<span style="font-size:0.85rem;color:var(--text-3)">/5</span></div>
         <div class="dim-bar"><div class="dim-fill" style="width:${pct}%;background:${color}"></div></div>
       </div>
     `;
@@ -790,7 +810,7 @@ async function loadSessionEval() {
                 <div class="ds-value">
                   ${Object.entries(SESSION_DIMENSIONS).map(([key, label]) => {
                     const sc = js[key];
-                    if (!sc) return `<div>${label}: <span style="color:#6b6b80">未评估</span></div>`;
+                    if (!sc) return `<div>${label}: <span style="color:var(--text-3)">未评估</span></div>`;
                     return `<div>${label}: <strong>${sc.value}</strong>/5 — ${sc.comment || ''}</div>`;
                   }).join('')}
                 </div>
@@ -809,7 +829,7 @@ async function loadSessionEval() {
             ` : `
               <div class="session-detail-section">
                 <div class="ds-label">评估状态</div>
-                <div class="ds-value" style="color:#6b6b80">
+                <div class="ds-value" style="color:var(--text-3)">
                   ${canTrigger ? '尚未评估，点击"触发评估"开始' : 'Turn 数不足（需至少3个 turn 才能评估）'}
                 </div>
               </div>
@@ -849,9 +869,9 @@ async function loadSessionEval() {
         <div class="turn-card-detail" id="session-card-detail-${i}">
           ${s.has_judge ? Object.entries(SESSION_DIMENSIONS).map(([key, label]) => {
             const sc = js[key];
-            if (!sc) return `<div class="detail-section"><div class="ds-label">${label}</div><div class="ds-value" style="color:#6b6b80">未评估</div></div>`;
+            if (!sc) return `<div class="detail-section"><div class="ds-label">${label}</div><div class="ds-value" style="color:var(--text-3)">未评估</div></div>`;
             return `<div class="detail-section"><div class="ds-label">${label}</div><div class="ds-value"><strong>${sc.value}</strong>/5 — ${sc.comment || ''}</div></div>`;
-          }).join('') : `<div class="detail-section"><div class="ds-label">评估状态</div><div class="ds-value" style="color:#6b6b80">${canTrigger ? '尚未评估' : 'Turn 数不足'}</div></div>`}
+          }).join('') : `<div class="detail-section"><div class="ds-label">评估状态</div><div class="ds-value" style="color:var(--text-3)">${canTrigger ? '尚未评估' : 'Turn 数不足'}</div></div>`}
           ${Object.keys(s.rule_stats || {}).length > 0 ? `<div class="detail-section"><div class="ds-label">规则统计</div><div class="ds-value">${s.rule_stats.turn_count || 0} turns · ${s.rule_stats.total_duration_s || 0}s · 错误率 ${((s.rule_stats.error_rate || 0) * 100).toFixed(0)}%</div></div>` : ''}
         </div>
       </div>
@@ -940,9 +960,9 @@ async function loadTurns(page) {
         <td>${t.role === 'student' ? '学生' : '家长'}</td>
         <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${(t.user_message||'').slice(0,40)}</td>
         <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${(t.ai_message||'').slice(0,40)}</td>
-        <td style="text-align:center">${t.prompt_version ? `<span style="font-size:12px;background:#e8e0ff;color:#4b3fe3;padding:1px 8px;border-radius:10px;font-weight:600;">v${t.prompt_version}</span>` : '<span style="color:#aaa">-</span>'}</td>
+        <td style="text-align:center">${t.prompt_version ? `<span style="font-size:11.5px;background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent-border);padding:1px 8px;border-radius:999px;font-weight:600;">v${t.prompt_version}</span>` : '<span style="color:var(--text-3)">-</span>'}</td>
         <td>${toolCount > 0 ? toolCount + '次' : '-'}</td>
-        <td style="font-size:11px;color:#6b6b80;white-space:nowrap">${totalToken > 0 ? fmtTokens(totalToken) : '-'}${totalToken > 0 ? '<br><span style="color:#aaa">↑'+fmtTokens(t.input_tokens)+' ↓'+fmtTokens(t.output_tokens)+'</span>' : ''}</td>
+        <td style="font-size:11px;color:var(--text-2);white-space:nowrap">${totalToken > 0 ? fmtTokens(totalToken) : '-'}${totalToken > 0 ? '<br><span style="color:var(--text-3)">↑'+fmtTokens(t.input_tokens)+' ↓'+fmtTokens(t.output_tokens)+'</span>' : ''}</td>
         <td>${t.duration_ms ? (t.duration_ms/1000).toFixed(1)+'s' : '-'}</td>
         <td>${scoreBadges || '<span class="score-badge score-na">未评估</span>'}</td>
         <td><span class="toggle-detail" onclick="toggleDetail(${i})">展开</span></td>
@@ -973,12 +993,12 @@ async function loadTurns(page) {
               <div class="ds-value">
                 ${Object.entries(DIMENSIONS).map(([key,label])=>{
                   const s=llmScores[key];
-                  if(!s)return `<div>${label}: <span style="color:#6b6b80">未评估</span></div>`;
+                  if(!s)return `<div>${label}: <span style="color:var(--text-3)">未评估</span></div>`;
                   return `<div>${label}: <strong>${s.value}</strong>/5 — ${s.comment||''}</div>`;
                 }).join('')}
               </div>
             </div>
-            ${t.error ? `<div class="detail-section"><div class="ds-label">错误</div><div class="ds-value" style="color:#c4341a">${t.error}</div></div>` : ''}
+            ${t.error ? `<div class="detail-section"><div class="ds-label">错误</div><div class="ds-value" style="color:var(--danger)">${t.error}</div></div>` : ''}
           </div>
         </td>
       </tr>
@@ -1028,12 +1048,12 @@ async function loadTurns(page) {
             <div class="ds-value">
               ${Object.entries(DIMENSIONS).map(([key,label])=>{
                 const s=llmScores[key];
-                if(!s)return `<div>${label}: <span style="color:#6b6b80">未评估</span></div>`;
+                if(!s)return `<div>${label}: <span style="color:var(--text-3)">未评估</span></div>`;
                 return `<div>${label}: <strong>${s.value}</strong>/5 — ${s.comment||''}</div>`;
               }).join('')}
             </div>
           </div>
-          ${t.error ? `<div class="detail-section"><div class="ds-label">错误</div><div class="ds-value" style="color:#c4341a">${t.error}</div></div>` : ''}
+          ${t.error ? `<div class="detail-section"><div class="ds-label">错误</div><div class="ds-value" style="color:var(--danger)">${t.error}</div></div>` : ''}
         </div>
       </div>
     `;

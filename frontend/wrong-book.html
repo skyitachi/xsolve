@@ -18,117 +18,103 @@
 body { padding-bottom: env(safe-area-inset-bottom); }
 a { color: inherit; text-decoration: none; }
 
-/* ---------- 顶栏（Crisp Studio 磨砂白） ---------- */
-.topbar {
-  position: sticky; top: 0; z-index: 20;
-  display: flex; align-items: center; gap: 10px;
-  min-height: var(--header-h);
-  padding: env(safe-area-inset-top, 0px) 16px 0;
-  background: rgba(255, 255, 255, 0.86);
-  -webkit-backdrop-filter: saturate(180%) blur(16px);
-  backdrop-filter: saturate(180%) blur(16px);
-  border-bottom: 1px solid var(--line);
-}
-.topbar .back {
-  display: inline-flex; align-items: center; gap: 4px;
-  height: 30px; padding: 0 10px; border-radius: var(--r-sm);
-  border: 1px solid var(--line); background: var(--surface);
-  font-size: 13px; font-weight: 500; color: var(--text-2);
-}
-.topbar .back:hover { background: var(--surface-3); color: var(--text); }
-.topbar h1 { font-size: 15px; font-weight: 650; flex: 1; letter-spacing: -0.015em; }
-.topbar .spacer {
-  display: inline-flex; align-items: center; gap: 4px;
-  height: 30px; padding: 0 10px; border-radius: var(--r-sm);
-  font-size: 12.5px; font-weight: 500; color: var(--text-2);
-}
-.topbar .spacer:hover { background: var(--surface-3); color: var(--text); }
+/* ---------- 顶栏使用 design-tokens.css .studio-topbar ---------- */
 
-.wrap { padding: 16px 16px 120px; }
+.wrap { padding: 20px 18px calc(110px + env(safe-area-inset-bottom, 0px)); }
 
 /* ---------- 总览 ---------- */
-.stats { display: flex; gap: 10px; margin-bottom: 14px; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; }
 .stat {
-  flex: 1; background: var(--surface); border-radius: var(--r-lg); padding: 13px 15px;
+  background: var(--surface); border-radius: var(--r-panel); padding: 15px 16px;
   box-shadow: var(--shadow-panel);
+  transition: box-shadow .16s var(--ease), transform .16s var(--ease);
 }
-.stat .k { font-size: 12px; color: var(--text-2); }
-.stat .v { font-size: 1.55rem; font-weight: 700; line-height: 1.2; color: var(--text); font-variant-numeric: tabular-nums; margin-top: 2px; }
+.stat:hover { box-shadow: var(--shadow-card-hover); transform: translateY(-1px); }
+.stat .k { font-size: 12px; font-weight: 500; color: var(--text-2); }
+.stat .v { font-size: 1.6rem; font-weight: 700; line-height: 1.2; color: var(--text); font-variant-numeric: tabular-nums; margin-top: 4px; letter-spacing: -0.02em; }
 .stat .v small { font-size: 0.8rem; font-weight: 500; color: var(--text-3); }
+.stat.stat-due .v { color: var(--accent); }
+.stat.stat-ok .v { color: var(--ok); }
 
 /* ---------- 本子切换 ---------- */
 .books {
-  display: flex; gap: 7px; overflow-x: auto; padding: 2px 0 12px;
+  display: flex; gap: 7px; overflow-x: auto; padding: 2px 0 14px;
   scrollbar-width: none; -webkit-overflow-scrolling: touch;
 }
 .books::-webkit-scrollbar { display: none; }
 .book-chip {
   flex: none; padding: 6px 13px; border-radius: 999px; background: var(--surface);
-  border: 1px solid var(--line-strong); font-size: 13px; font-weight: 500; color: var(--text-2);
-  white-space: nowrap; cursor: pointer; transition: all .14s var(--ease);
+  border: 1px solid var(--line); box-shadow: var(--shadow-xs); font-size: 13px; font-weight: 500; color: var(--text-2);
+  white-space: nowrap; cursor: pointer; transition: all .15s var(--ease);
 }
-.book-chip:hover { background: var(--surface-3); color: var(--text); }
-.book-chip.active { background: var(--cta); color: var(--cta-contrast); border-color: transparent; font-weight: 600; }
+.book-chip:hover { background: var(--surface-2); border-color: var(--line-strong); color: var(--text); }
+.book-chip.active { background: var(--cta); color: var(--cta-contrast); border-color: transparent; box-shadow: var(--shadow-cta); font-weight: 600; }
 .book-chip .n { opacity: 0.72; font-size: 12px; margin-left: 4px; }
-.book-chip.add { border-style: dashed; color: var(--accent); border-color: var(--accent-border); background: var(--accent-soft); }
+.book-chip.add { border-style: dashed; color: var(--accent); border-color: var(--accent-border); background: var(--accent-soft); box-shadow: none; }
+.book-chip.add:hover { background: var(--accent-soft-hover); }
 
 /* ---------- 主操作 ---------- */
 .actions { display: flex; gap: 8px; margin-bottom: 14px; }
 .btn {
-  border: 1px solid var(--line-strong); border-radius: var(--r-sm); font-size: 13.5px; font-family: inherit;
+  border: 1px solid var(--line-strong); border-radius: var(--r-md); font-size: 13.5px; font-family: inherit;
   height: 40px; padding: 0 15px; cursor: pointer; font-weight: 600; background: var(--surface); color: var(--text);
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  transition: background .15s var(--ease), transform .12s var(--ease);
+  box-shadow: var(--shadow-xs);
+  transition: background .15s var(--ease), border-color .15s var(--ease), transform .12s var(--ease), box-shadow .15s var(--ease);
 }
 .btn:active { transform: scale(.98); }
-.btn-primary { background: var(--cta); color: var(--cta-contrast); flex: 1.35; border-color: transparent; box-shadow: var(--shadow-sm); }
+.btn-primary { background: var(--cta); color: var(--cta-contrast); flex: 1.35; border-color: transparent; box-shadow: var(--shadow-cta); }
 .btn-primary:hover { background: var(--cta-hover); }
 .btn-secondary { background: var(--surface); color: var(--text); flex: 1; }
-.btn-secondary:hover { background: var(--surface-3); }
-.btn-ghost { background: var(--surface-2); color: var(--text-2); border-color: var(--line); }
-.btn-ghost:hover { background: var(--surface-3); color: var(--text); }
-.btn-danger { background: var(--surface); color: var(--danger); border-color: rgba(220,38,38,0.28); }
-.btn-danger:hover { background: var(--danger-soft); }
+.btn-secondary:hover { background: var(--surface-2); border-color: rgba(15, 23, 42, 0.22); }
+.btn-ghost { background: var(--surface); color: var(--text-2); border-color: var(--line); }
+.btn-ghost:hover { background: var(--surface-2); color: var(--text); border-color: var(--line-strong); }
+.btn-danger { background: var(--surface); color: var(--danger); border-color: var(--danger-border); }
+.btn-danger:hover { background: var(--danger-soft); border-color: var(--danger); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* ---------- 列表 ---------- */
 .list { display: flex; flex-direction: column; gap: 10px; }
 .item {
-  background: var(--surface); border-radius: var(--r-lg); padding: 14px 15px;
+  background: var(--surface); border-radius: var(--r-panel); padding: 15px 16px;
   box-shadow: var(--shadow-panel); cursor: pointer;
   border-left: 3px solid var(--accent);
-  transition: transform .14s var(--ease), box-shadow .14s var(--ease);
+  transition: transform .15s var(--ease), box-shadow .16s var(--ease);
 }
-.item:hover { box-shadow: var(--shadow-md); }
-.item.mastered { border-left-color: var(--ok); opacity: 0.78; }
+.item:hover { box-shadow: var(--shadow-card-hover); transform: translateY(-1px); }
+.item.mastered { border-left-color: var(--ok); opacity: 0.82; }
 .item .row1 { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; flex-wrap: wrap; }
 .tag {
   font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px;
-  background: var(--accent-soft); color: var(--accent); white-space: nowrap;
+  background: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--accent); white-space: nowrap;
 }
-.tag.src-auto { background: var(--warn-soft); color: var(--warn); }
-.tag.src-photo { background: var(--ok-soft); color: var(--ok); }
-.tag.warn { background: var(--danger-soft); color: var(--danger); }
+.tag.src-auto { background: var(--warn-soft); border-color: var(--warn-border); color: var(--warn); }
+.tag.src-photo { background: var(--ok-soft); border-color: var(--ok-border); color: var(--ok); }
+.tag.warn { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger); }
 .item .txt {
-  font-size: 14px; color: var(--text); word-break: break-word; line-height: 1.65;
+  font-size: 14px; color: var(--text); word-break: break-word; line-height: 1.68;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 .item .meta { margin-top: 8px; font-size: 11.5px; color: var(--text-3); display: flex; gap: 12px; }
 
-.empty { text-align: center; color: var(--text-3); font-size: 13px; padding: 48px 20px; background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-panel); }
-.empty .big { font-size: 28px; margin-bottom: 8px; color: var(--text-2); }
+.empty { text-align: center; color: var(--text-3); font-size: 13px; padding: 48px 20px; background: var(--surface); border-radius: var(--r-panel); box-shadow: var(--shadow-panel); }
+.empty .big { font-size: 26px; margin-bottom: 8px; color: var(--ok); }
 
-/* ---------- 底部弹层 ---------- */
+/* ---------- 底部弹层（桌面居中卡片 / 移动端抽屉） ---------- */
 .sheet {
   position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center;
-  background: rgba(15, 23, 42, 0.36); backdrop-filter: blur(3px);
+  background: rgba(15, 23, 42, 0.36); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
 }
 .sheet[hidden] { display: none; }
 .sheet-body {
-  width: 100%; max-width: 720px; max-height: 88vh; overflow-y: auto; background: var(--surface);
-  border-radius: 18px 18px 0 0; padding: 20px 18px calc(22px + env(safe-area-inset-bottom));
-  box-shadow: var(--shadow-lg);
+  width: 100%; max-width: 640px; max-height: 88vh; overflow-y: auto; background: var(--surface);
+  border-radius: 20px 20px 0 0; padding: 20px 20px calc(22px + env(safe-area-inset-bottom));
+  box-shadow: var(--shadow-lg); border: 1px solid var(--line);
   -webkit-overflow-scrolling: touch;
+}
+@media (min-width: 760px) {
+  .sheet { align-items: center; padding: 24px; }
+  .sheet-body { border-radius: var(--r-xl); padding: 22px 24px; }
 }
 .sheet-head { display: flex; align-items: center; margin-bottom: 14px; gap: 10px; }
 .sheet-head h2 { font-size: 16px; font-weight: 650; flex: 1; }
@@ -187,14 +173,16 @@ a { color: inherit; text-decoration: none; }
 
 /* ---------- 三态 Tab ---------- */
 .tabs {
-  display: flex; gap: 3px; margin-bottom: 14px; padding: 3px;
-  background: var(--bg-subtle); border: 1px solid var(--line); border-radius: var(--r-md);
+  display: flex; gap: 2px; margin-bottom: 14px; padding: 3px;
+  background: rgba(15, 23, 42, 0.045); border: 1px solid var(--line-subtle); border-radius: var(--r-md);
 }
 .tab {
   flex: 1; border: none; background: none; font-family: inherit; font-size: 13px;
   padding: 7px 6px; border-radius: 7px; color: var(--text-2); cursor: pointer; font-weight: 550;
+  transition: background .15s var(--ease), color .15s var(--ease), box-shadow .15s var(--ease);
 }
-.tab.active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: var(--shadow-sm); }
+.tab:hover:not(.active) { color: var(--text); }
+.tab.active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2.5px rgba(15, 23, 42, 0.08); }
 
 .statline { font-size: 12px; color: var(--text-3); margin: -4px 0 12px; }
 
@@ -237,16 +225,48 @@ a { color: inherit; text-decoration: none; }
 </head>
 <body>
 
-<header class="topbar">
-  <a class="back" href="/" title="回到做题台">‹ 做题台</a>
-  <h1>错题本</h1>
-  <a class="spacer" href="/student-memory.html" title="学习档案">学习档案</a>
+<header class="studio-topbar">
+  <div class="studio-topbar-left">
+    <a class="studio-brand" href="/" title="回到做题台">
+      <span class="studio-brand-mark">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z"/></svg>
+      </span>
+      <span class="studio-brand-name">小学AI做题助手</span>
+    </a>
+  </div>
+  <nav class="studio-seg-nav" aria-label="主导航">
+    <a class="studio-seg-pill" href="/">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+      <span>做题台</span>
+    </a>
+    <a class="studio-seg-pill active" href="/wrong-book.html">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      <span>错题本</span>
+    </a>
+    <a class="studio-seg-pill" href="/student-memory.html">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M9.5 3A2.5 2.5 0 0 0 7 5.5c-1.7.5-3 2-3 3.9 0 .8.2 1.5.6 2.1A3.5 3.5 0 0 0 6 18h.5A2.5 2.5 0 0 0 9 20.5c.6 0 1.1-.2 1.5-.5V4a2.5 2.5 0 0 0-1-1z"/><path d="M14.5 3A2.5 2.5 0 0 1 17 5.5c1.7.5 3 2 3 3.9 0 .8-.2 1.5-.6 2.1A3.5 3.5 0 0 1 18 18h-.5a2.5 2.5 0 0 1-2.5 2.5c-.6 0-1.1-.2-1.5-.5V4a2.5 2.5 0 0 1 1-1z"/></svg>
+      <span>学习档案</span>
+    </a>
+    <a class="studio-seg-pill" data-acl="family.children.view" href="/my-children.html">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      <span>我的孩子</span>
+    </a>
+  </nav>
+  <div class="studio-topbar-right topbar-actions">
+    <a class="studio-back" href="/">返回做题台</a>
+  </div>
 </header>
 
 <div class="wrap">
+  <div class="studio-hero" style="margin-bottom:16px;">
+    <div>
+      <h1>错题本</h1>
+      <p class="subtitle">按遗忘曲线安排每日待复习错题，支持拍照录入与从题库挑题</p>
+    </div>
+  </div>
   <div class="stats">
-    <div class="stat"><div class="k">今日待复习</div><div class="v" id="st-due">-</div></div>
-    <div class="stat"><div class="k">已掌握</div><div class="v" id="st-mastered">-</div></div>
+    <div class="stat stat-due"><div class="k">今日待复习</div><div class="v" id="st-due">-</div></div>
+    <div class="stat stat-ok"><div class="k">已掌握</div><div class="v" id="st-mastered">-</div></div>
     <div class="stat"><div class="k">全部错题</div><div class="v" id="st-total">-</div></div>
   </div>
   <div class="statline" id="st-line"></div>
@@ -293,11 +313,17 @@ a { color: inherit; text-decoration: none; }
     </div>
     <div id="dt-body"></div>
     <div class="sheet-actions">
-      <button class="btn btn-primary" id="dt-redo">🔁 重做这道题</button>
-      <button class="btn btn-secondary" id="dt-master">✅ 已掌握</button>
+      <button class="btn btn-primary" id="dt-redo">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+        <span>重做这道题</span>
+      </button>
+      <button class="btn btn-secondary" id="dt-master">标记已掌握</button>
     </div>
     <div class="sheet-actions" style="margin-top:10px;">
-      <button class="btn btn-danger" id="dt-delete">🗑 移出错题本</button>
+      <button class="btn btn-danger" id="dt-delete">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"/></svg>
+        <span>移出错题本</span>
+      </button>
     </div>
   </div>
 </div>

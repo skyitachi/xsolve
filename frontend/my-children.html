@@ -9,64 +9,64 @@
   <meta name="color-scheme" content="light" />
   <link rel="stylesheet" href="/design-tokens.css" />
   <style>
-    .container { max-width: 1080px; margin: 0 auto; padding: 24px 18px calc(48px + env(safe-area-inset-bottom, 0px)); }
-    header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
-    h1 { font-size: 21px; font-weight: 650; letter-spacing: -0.02em; margin: 0 0 4px; }
+    .container { max-width: 1080px; margin: 0 auto; padding: 24px 22px calc(56px + env(safe-area-inset-bottom, 0px)); }
+    header.page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+    h1 { font-size: 22px; font-weight: 680; letter-spacing: -0.025em; margin: 0 0 5px; }
     .subtitle { margin: 0; color: var(--text-2); font-size: 13px; }
-    .head-nav { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    .back-link {
-      display: inline-flex; align-items: center; height: 30px; padding: 0 11px; border-radius: var(--r-sm);
-      border: 1px solid var(--line); background: var(--surface); color: var(--text-2);
-      text-decoration: none; font-size: 12.5px; font-weight: 500;
-    }
-    .back-link:hover { background: var(--surface-3); color: var(--text); text-decoration: none; }
-    h2 { font-size: 15px; font-weight: 650; margin: 24px 0 10px; }
+    h2 { font-size: 14.5px; font-weight: 650; margin: 26px 0 11px; letter-spacing: -0.015em; }
     h2 .hint { font-size: 12px; color: var(--text-3); font-weight: 400; }
 
     .toolbar {
       display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
-      background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-panel); padding: 12px 14px;
+      background: var(--surface); border-radius: var(--r-panel); box-shadow: var(--shadow-panel); padding: 13px 15px;
     }
-    button {
+    .container button {
       font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
-      height: 34px; padding: 0 12px; border-radius: var(--r-sm);
+      height: 34px; padding: 0 13px; border-radius: var(--r-sm);
       border: 1px solid var(--line-strong); background: var(--surface); color: var(--text);
-      touch-action: manipulation; transition: background .14s var(--ease);
+      box-shadow: var(--shadow-xs);
+      touch-action: manipulation; transition: background .14s var(--ease), border-color .14s var(--ease), transform .12s var(--ease);
     }
-    button:hover { background: var(--surface-3); }
-    button.primary { background: var(--cta); border-color: transparent; color: var(--cta-contrast); font-weight: 600; }
-    button.primary:hover { background: var(--cta-hover); color: var(--cta-contrast); }
-    button.danger { color: var(--danger); border-color: rgba(220,38,38,0.28); }
-    button.danger:hover { background: var(--danger-soft); border-color: var(--danger); }
-    button:disabled { opacity: .5; cursor: default; }
+    .container button:hover { background: var(--surface-2); border-color: rgba(15, 23, 42, 0.22); }
+    .container button:active { transform: scale(.97); }
+    .container button.primary { background: var(--cta); border-color: transparent; color: var(--cta-contrast); font-weight: 600; box-shadow: var(--shadow-cta); }
+    .container button.primary:hover { background: var(--cta-hover); color: var(--cta-contrast); }
+    .container button.danger { color: var(--danger); border-color: var(--danger-border); }
+    .container button.danger:hover { background: var(--danger-soft); border-color: var(--danger); }
+    .container button:disabled { opacity: .5; cursor: default; transform: none; }
     input[type=text] { font: inherit; height: 34px; padding: 0 10px; font-size: 14px; }
 
     .msg { font-size: 12.5px; color: var(--text-2); flex: 1 1 100%; min-height: 16px; }
     .msg.err { color: var(--danger); }
     .msg.ok { color: var(--ok); }
 
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
-    .card { background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-panel); padding: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 12px; }
+    .card {
+      background: var(--surface); border-radius: var(--r-panel); box-shadow: var(--shadow-panel); padding: 18px;
+      transition: box-shadow .16s var(--ease), transform .16s var(--ease);
+    }
+    .card:hover { box-shadow: var(--shadow-card-hover); transform: translateY(-1px); }
     .card-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-    .card-head .name { font-size: 16px; font-weight: 650; }
+    .card-head .name { font-size: 16px; font-weight: 650; letter-spacing: -0.015em; }
     .card-head .user { color: var(--text-3); font-size: 12.5px; }
-    .badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
-    .stats { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0 4px; }
-    .stat .v { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .badge { font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--accent); }
+    .stats { display: flex; gap: 18px; flex-wrap: wrap; margin: 13px 0 6px; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--line-subtle); border-radius: var(--r-md); }
+    .stat .v { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
     .stat .k { font-size: 11.5px; color: var(--text-3); }
-    .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
-    .linked { font-size: 11.5px; color: var(--text-3); margin-top: 8px; }
+    .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 13px; }
+    .linked { font-size: 11.5px; color: var(--text-3); margin-top: 9px; }
 
-    table { width: 100%; border-collapse: collapse; background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-panel); overflow: hidden; }
-    th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
+    table { width: 100%; border-collapse: collapse; background: var(--surface); border-radius: var(--r-panel); box-shadow: var(--shadow-panel); overflow: hidden; }
+    th, td { text-align: left; padding: 10px 13px; border-bottom: 1px solid var(--line); font-size: 13px; }
     th { background: var(--surface-2); color: var(--text-2); font-weight: 600; }
+    tbody tr:hover { background: var(--surface-2); }
     tr:last-child td { border-bottom: 0; }
-    .empty { color: var(--text-3); font-size: 13px; padding: 18px; background: var(--surface); border: 1px dashed var(--line-strong); border-radius: var(--r-lg); text-align: center; }
+    .empty { color: var(--text-3); font-size: 13px; padding: 24px; background: var(--surface); border: 1px dashed var(--line-strong); border-radius: var(--r-panel); text-align: center; }
     .sess-row { cursor: default; }
     .muted { color: var(--text-3); font-size: 12.5px; }
     .code-list { display: flex; flex-wrap: wrap; gap: 8px; }
-    .code-chip { border: 1px solid var(--line-strong); background: var(--surface); border-radius: var(--r-sm); padding: 7px 11px; font-size: 12.5px; }
-    .code-chip code { font-weight: 700; letter-spacing: .5px; font-family: var(--font-mono); }
+    .code-chip { border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow-xs); border-radius: var(--r-md); padding: 8px 12px; font-size: 12.5px; }
+    .code-chip code { font-weight: 700; letter-spacing: .5px; font-family: var(--font-mono); color: var(--accent); }
     .code-chip.used { opacity: .55; text-decoration: line-through; }
     #sessionsWrap { margin-top: 8px; }
     @media (max-width: 640px) {
@@ -81,16 +81,42 @@
   </style>
 </head>
 <body data-acl-page="family.children.view">
+<header class="studio-topbar">
+  <div class="studio-topbar-left">
+    <a class="studio-brand" href="/" title="回到做题台">
+      <span class="studio-brand-mark">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z"/></svg>
+      </span>
+      <span class="studio-brand-name">小学AI做题助手</span>
+    </a>
+  </div>
+  <nav class="studio-seg-nav" aria-label="主导航">
+    <a class="studio-seg-pill" href="/">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+      <span>做题台</span>
+    </a>
+    <a class="studio-seg-pill" href="/wrong-book.html">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      <span>错题本</span>
+    </a>
+    <a class="studio-seg-pill" href="/student-memory.html">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M9.5 3A2.5 2.5 0 0 0 7 5.5c-1.7.5-3 2-3 3.9 0 .8.2 1.5.6 2.1A3.5 3.5 0 0 0 6 18h.5A2.5 2.5 0 0 0 9 20.5c.6 0 1.1-.2 1.5-.5V4a2.5 2.5 0 0 0-1-1z"/><path d="M14.5 3A2.5 2.5 0 0 1 17 5.5c1.7.5 3 2 3 3.9 0 .8-.2 1.5-.6 2.1A3.5 3.5 0 0 1 18 18h-.5a2.5 2.5 0 0 1-2.5 2.5c-.6 0-1.1-.2-1.5-.5V4a2.5 2.5 0 0 1 1-1z"/></svg>
+      <span>学习档案</span>
+    </a>
+    <a class="studio-seg-pill active" data-acl="family.children.view" href="/my-children.html">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      <span>我的孩子</span>
+    </a>
+  </nav>
+  <div class="studio-topbar-right topbar-actions">
+    <a class="studio-back" href="/index.html">返回做题台</a>
+  </div>
+</header>
 <div class="container">
-  <header>
+  <header class="page-head">
     <div>
       <h1>我的孩子</h1>
       <p class="subtitle" id="subtitle">查看孩子的对话记录与学习档案（只读，不会改动孩子的数据）</p>
-    </div>
-    <div class="head-nav">
-      <a class="back-link" href="/student-memory.html">学习档案</a>
-      <a class="back-link" href="/index.html">‹ 返回做题台</a>
-      <span class="topbar-actions" style="display:inline-flex;gap:6px;align-items:center;"></span>
     </div>
   </header>
 

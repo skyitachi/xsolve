@@ -16,105 +16,321 @@
   <style>
     body {
       min-height: 100dvh;
-      display: flex; align-items: center; justify-content: center;
-      padding: 24px 16px calc(24px + env(safe-area-inset-bottom, 0px));
-      background:
-        radial-gradient(circle at 20% 15%, rgba(37, 99, 235, 0.06), transparent 45%),
-        radial-gradient(circle at 80% 85%, rgba(15, 23, 42, 0.05), transparent 45%),
-        var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 28px 16px calc(28px + env(safe-area-inset-bottom, 0px));
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(ellipse 68% 48% at 50% -10%, rgba(37, 99, 235, 0.09), transparent 65%),
+        radial-gradient(circle at 88% 90%, rgba(15, 23, 42, 0.05), transparent 45%),
+        linear-gradient(to right, var(--paper-grid) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--paper-grid) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;
     }
-    .auth-wrap { width: 100%; max-width: 416px; }
-    .brand-head { text-align: center; margin-bottom: 20px; }
+
+    .auth-wrap {
+      width: 100%;
+      max-width: 424px;
+      animation: auth-in .28s var(--ease-spring);
+    }
+    @keyframes auth-in {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: none; }
+    }
+
+    .brand-head {
+      text-align: center;
+      margin-bottom: 22px;
+    }
     .brand-mark {
-      width: 44px; height: 44px; border-radius: 12px; margin: 0 auto 12px;
-      background: linear-gradient(135deg, #1e293b, #0f172a);
-      color: #ffffff;
-      display: flex; align-items: center; justify-content: center;
-      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255,255,255,0.16);
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      margin: 0 auto 14px;
+      background: linear-gradient(145deg, #1e293b 0%, #0f172a 100%);
+      color: var(--cta-contrast);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 10px 24px -6px rgba(15, 23, 42, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.18);
     }
-    .brand-head h1 { font-size: 20px; margin: 0 0 4px; font-weight: 650; letter-spacing: -0.02em; color: var(--text); }
-    .brand-head p { margin: 0; font-size: 13px; color: var(--text-2); }
+    .brand-mark .ic { width: 22px; height: 22px; }
+    .brand-head h1 {
+      font-size: 22px;
+      margin: 0 0 6px;
+      font-weight: 680;
+      letter-spacing: -0.025em;
+      color: var(--text);
+    }
+    .brand-head p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--text-2);
+    }
 
     .card {
-      background: var(--surface); border-radius: var(--r-xl);
-      padding: 22px 20px; box-shadow: var(--shadow-md), 0 0 0 1px var(--line);
+      background: var(--surface);
+      border-radius: 20px;
+      padding: 24px 24px 22px;
+      box-shadow: var(--shadow-lg), 0 0 0 1px var(--line);
     }
+
     .tabs {
-      display: flex; gap: 4px; background: var(--surface-3); border: 1px solid var(--line);
-      border-radius: var(--r-md); padding: 3px; margin-bottom: 18px;
+      display: flex;
+      gap: 3px;
+      background: rgba(15, 23, 42, 0.045);
+      border: 1px solid var(--line-subtle);
+      border-radius: var(--r-md);
+      padding: 3px;
+      margin-bottom: 20px;
     }
     .tabs button {
-      flex: 1; border: 0; background: transparent; padding: 8px 0; border-radius: 7px;
-      font-size: 13.5px; font-weight: 550; color: var(--text-2); cursor: pointer;
-      touch-action: manipulation; transition: all .15s var(--ease);
+      flex: 1;
+      border: 0;
+      background: transparent;
+      height: 34px;
+      border-radius: 7px;
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 550;
+      color: var(--text-2);
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: background .16s var(--ease), color .16s var(--ease), box-shadow .16s var(--ease);
     }
-    .tabs button.active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: var(--shadow-sm); }
+    .tabs button:hover:not(.active) { color: var(--text); }
+    .tabs button.active {
+      background: var(--surface);
+      color: var(--text);
+      font-weight: 600;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(15, 23, 42, 0.05);
+    }
 
-    label { display: block; font-size: 12.5px; font-weight: 550; color: var(--text-2); margin: 12px 0 5px; }
-    input, select {
-      width: 100%; padding: 10px 12px; font-size: 16px; /* 16px 防 iOS 聚焦缩放 */
-      border-radius: var(--r-sm); -webkit-appearance: none; appearance: none;
+    .field { margin-bottom: 13px; }
+    .field:last-of-type { margin-bottom: 0; }
+    label {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 550;
+      color: var(--text-2);
+      margin: 0 0 5px;
     }
+    input, select {
+      width: 100%;
+      height: 42px;
+      padding: 0 12px;
+      font-size: 16px; /* 16px 防 iOS 聚焦缩放 */
+      border-radius: var(--r-md);
+      -webkit-appearance: none;
+      appearance: none;
+    }
+    .pw-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .pw-wrap input { padding-right: 42px; }
+    .pw-toggle {
+      position: absolute;
+      right: 5px;
+      width: 32px;
+      height: 32px;
+      border: none;
+      border-radius: var(--r-sm);
+      background: transparent;
+      color: var(--text-3);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background .14s var(--ease), color .14s var(--ease);
+    }
+    .pw-toggle:hover { background: var(--surface-3); color: var(--text); }
+
     .row { display: flex; gap: 10px; }
-    .row > div { flex: 1; }
+    .row > div { flex: 1; min-width: 0; }
+
+    /* 角色分段切换卡片 */
+    .role-pills {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .role-pill {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      padding: 10px 12px;
+      border-radius: var(--r-md);
+      border: 1px solid var(--line-strong);
+      background: var(--surface-2);
+      color: var(--text-2);
+      font-family: inherit;
+      text-align: left;
+      cursor: pointer;
+      transition: border-color .15s var(--ease), background .15s var(--ease), box-shadow .15s var(--ease), color .15s var(--ease);
+    }
+    .role-pill:hover { background: var(--surface); border-color: rgba(15, 23, 42, 0.24); }
+    .role-pill.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--text);
+      box-shadow: 0 0 0 2px var(--accent-ring);
+    }
+    .role-pill-title { font-size: 13.5px; font-weight: 600; color: var(--text); }
+    .role-pill-sub { font-size: 11.5px; color: var(--text-3); line-height: 1.4; }
+    .role-pill.active .role-pill-title { color: var(--accent); }
 
     .btn {
-      width: 100%; margin-top: 18px; height: 42px; border: 0; border-radius: var(--r-sm);
-      background: var(--cta); color: var(--cta-contrast); font-size: 14.5px; font-weight: 600; cursor: pointer;
-      touch-action: manipulation; box-shadow: var(--shadow-sm);
-      transition: background .15s var(--ease), transform .12s var(--ease);
+      width: 100%;
+      margin-top: 18px;
+      height: 43px;
+      border: 0;
+      border-radius: var(--r-md);
+      background: var(--cta);
+      color: var(--cta-contrast);
+      font-family: inherit;
+      font-size: 14.5px;
+      font-weight: 600;
+      cursor: pointer;
+      touch-action: manipulation;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      box-shadow: var(--shadow-cta);
+      transition: background .15s var(--ease), transform .12s var(--ease), box-shadow .16s var(--ease);
     }
-    .btn:hover { background: var(--cta-hover); }
+    .btn:hover {
+      background: var(--cta-hover);
+      box-shadow: 0 6px 16px -4px rgba(15, 23, 42, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    }
     .btn:active { transform: scale(.985); }
-    .btn:disabled { opacity: .55; cursor: default; }
-    .btn.ghost {
-      background: var(--surface); color: var(--text); border: 1px solid var(--line-strong);
-      margin-top: 8px; font-weight: 550; box-shadow: none;
-    }
-    .btn.ghost:hover { background: var(--surface-3); }
+    .btn:disabled { opacity: .55; cursor: default; transform: none; }
 
-    .msg { margin-top: 12px; font-size: 13px; min-height: 18px; }
+    .or-divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 14px 0 12px;
+      color: var(--text-3);
+      font-size: 11.5px;
+    }
+    .or-divider::before,
+    .or-divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--line);
+    }
+
+    .btn.ghost {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--line-strong);
+      margin-top: 0;
+      font-weight: 550;
+      box-shadow: var(--shadow-xs);
+    }
+    .btn.ghost:hover {
+      background: var(--surface-2);
+      border-color: rgba(15, 23, 42, 0.22);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .msg {
+      margin-top: 12px;
+      font-size: 13px;
+      min-height: 18px;
+      text-align: center;
+      line-height: 1.5;
+    }
     .msg.err { color: var(--danger); }
     .msg.ok  { color: var(--ok); }
 
-    .hint { font-size: 12px; color: var(--text-3); margin-top: 8px; line-height: 1.55; }
-    .role-hint {
-      margin-top: 10px; padding: 10px 12px; border-radius: var(--r-sm);
-      background: var(--accent-soft); border: 1px solid var(--accent-border);
-      font-size: 12.5px; color: var(--text-2); line-height: 1.6;
+    .hint {
+      font-size: 12px;
+      color: var(--text-3);
+      margin-top: 8px;
+      line-height: 1.58;
     }
+    .role-hint {
+      margin-top: 12px;
+      padding: 11px 13px;
+      border-radius: var(--r-md);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      font-size: 12.5px;
+      color: var(--text-2);
+      line-height: 1.65;
+    }
+    .role-hint strong { color: var(--text); }
     .hidden { display: none !important; }
 
-    .foot { text-align: center; margin-top: 18px; font-size: 12px; color: var(--text-3); }
-    code { background: var(--surface-3); padding: 1px 5px; border-radius: 4px; font-size: 11.5px; font-family: var(--font-mono); }
+    .foot {
+      text-align: center;
+      margin-top: 18px;
+      font-size: 12px;
+      color: var(--text-3);
+    }
+    code {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 11.5px;
+      font-family: var(--font-mono);
+      color: var(--text-2);
+    }
+
+    @media (max-width: 400px) {
+      .card { padding: 20px 18px 18px; border-radius: 16px; }
+      .row { flex-direction: column; gap: 13px; }
+      .role-pills { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
   <div class="auth-wrap">
     <div class="brand-head">
       <div class="brand-mark" aria-hidden="true">
-        <svg class="ic" style="width:22px;height:22px;" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z"/></svg>
+        <svg class="ic" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z"/></svg>
       </div>
       <h1>小学AI做题助手</h1>
       <p>登录后开始练习 · 学习记录只属于你</p>
     </div>
 
     <div class="card">
-      <div class="tabs">
-        <button type="button" id="tab-login" class="active">登录</button>
-        <button type="button" id="tab-register">注册</button>
+      <div class="tabs" role="tablist">
+        <button type="button" id="tab-login" class="active" role="tab" aria-selected="true">登录</button>
+        <button type="button" id="tab-register" role="tab" aria-selected="false">注册账号</button>
       </div>
 
       <!-- 登录 -->
       <form id="form-login" autocomplete="on">
-        <label for="login-username">用户名</label>
-        <input id="login-username" name="username" type="text" autocomplete="username" placeholder="请输入用户名" required />
+        <div class="field">
+          <label for="login-username">用户名</label>
+          <input id="login-username" name="username" type="text" autocomplete="username" placeholder="请输入用户名" required />
+        </div>
 
-        <label for="login-password">密码</label>
-        <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" required />
+        <div class="field">
+          <label for="login-password">密码</label>
+          <div class="pw-wrap">
+            <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" required />
+            <button type="button" class="pw-toggle" data-pw-for="login-password" title="显示或隐藏密码" aria-label="显示或隐藏密码">
+              <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+        </div>
 
         <button class="btn" type="submit" id="login-submit">登录</button>
-        <button class="btn ghost" type="button" id="guest-btn">先试用一下（游客模式）</button>
+        <div class="or-divider">或</div>
+        <button class="btn ghost" type="button" id="guest-btn">
+          <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg>
+          <span>先试用一下（游客模式）</span>
+        </button>
         <div class="hint" style="text-align:center;">
           游客可完整体验，但学习记录会在 24 小时后自动清理；注册账号可长期保存。
         </div>
@@ -123,16 +339,28 @@
 
       <!-- 注册 -->
       <form id="form-register" autocomplete="on" class="hidden">
-        <label for="reg-role">我是</label>
-        <select id="reg-role">
-          <option value="student">学生（需要家长提供的邀请码）</option>
-          <option value="parent">家长（可生成邀请码给孩子）</option>
-        </select>
+        <div class="field">
+          <label for="reg-role">选择身份</label>
+          <div class="role-pills" id="role-pills">
+            <button type="button" class="role-pill active" data-role="student">
+              <span class="role-pill-title">学生</span>
+              <span class="role-pill-sub">需填写家长邀请码</span>
+            </button>
+            <button type="button" class="role-pill" data-role="parent">
+              <span class="role-pill-title">家长</span>
+              <span class="role-pill-sub">可生成邀请码绑定孩子</span>
+            </button>
+          </div>
+          <select id="reg-role" class="hidden" aria-hidden="true" tabindex="-1">
+            <option value="student">学生（需要家长提供的邀请码）</option>
+            <option value="parent">家长（可生成邀请码给孩子）</option>
+          </select>
+        </div>
 
-        <div class="row">
+        <div class="field row">
           <div>
             <label for="reg-username">用户名</label>
-            <input id="reg-username" type="text" autocomplete="username" placeholder="3-32 位字母/数字/下划线" required />
+            <input id="reg-username" type="text" autocomplete="username" placeholder="3-32 位字母/数字" required />
           </div>
           <div>
             <label for="reg-display">昵称</label>
@@ -140,12 +368,19 @@
           </div>
         </div>
 
-        <label for="reg-password">密码</label>
-        <input id="reg-password" type="password" autocomplete="new-password" placeholder="至少 6 位" required />
+        <div class="field">
+          <label for="reg-password">密码</label>
+          <div class="pw-wrap">
+            <input id="reg-password" type="password" autocomplete="new-password" placeholder="至少 6 位" required />
+            <button type="button" class="pw-toggle" data-pw-for="reg-password" title="显示或隐藏密码" aria-label="显示或隐藏密码">
+              <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+        </div>
 
-        <div id="reg-invite-box">
+        <div id="reg-invite-box" class="field">
           <label for="reg-invite">家长邀请码</label>
-          <input id="reg-invite" type="text" placeholder="如：AB12CD34" style="text-transform:uppercase;" />
+          <input id="reg-invite" type="text" placeholder="如：AB12CD34" style="text-transform:uppercase;font-family:var(--font-mono);letter-spacing:.06em;" />
           <div class="hint">请向家长索要邀请码；注册后会自动与家长绑定。</div>
         </div>
 
@@ -178,11 +413,14 @@
       var elRole = document.getElementById("reg-role");
       var elInviteBox = document.getElementById("reg-invite-box");
       var elParentHint = document.getElementById("reg-parent-hint");
+      var rolePills = document.querySelectorAll("#role-pills .role-pill");
 
       function showTab(which) {
         var isLogin = which === "login";
         elTabLogin.classList.toggle("active", isLogin);
         elTabReg.classList.toggle("active", !isLogin);
+        elTabLogin.setAttribute("aria-selected", String(isLogin));
+        elTabReg.setAttribute("aria-selected", String(!isLogin));
         elLogin.classList.toggle("hidden", !isLogin);
         elReg.classList.toggle("hidden", isLogin);
       }
@@ -196,7 +434,27 @@
         var isStudent = elRole.value === "student";
         elInviteBox.classList.toggle("hidden", !isStudent);
         elParentHint.classList.toggle("hidden", isStudent);
+        rolePills.forEach(function (p) {
+          p.classList.toggle("active", p.getAttribute("data-role") === elRole.value);
+        });
       }
+
+      rolePills.forEach(function (pill) {
+        pill.addEventListener("click", function () {
+          elRole.value = pill.getAttribute("data-role");
+          syncRole();
+        });
+      });
+
+      document.querySelectorAll(".pw-toggle").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var target = document.getElementById(btn.getAttribute("data-pw-for"));
+          if (!target) return;
+          var show = target.type === "password";
+          target.type = show ? "text" : "password";
+          btn.style.color = show ? "var(--accent)" : "";
+        });
+      });
 
       elTabLogin.addEventListener("click", function () { showTab("login"); });
       elTabReg.addEventListener("click", function () { showTab("register"); });

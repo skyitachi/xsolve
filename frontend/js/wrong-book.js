@@ -427,7 +427,7 @@
           .catch(function () { var im = $('#dt-img'); if (im) im.remove(); });
       }
 
-      $('#dt-master').textContent = it.status === 'mastered' ? '↩️ 取消已掌握' : '✅ 标记已掌握';
+      $('#dt-master').textContent = it.status === 'mastered' ? '取消已掌握' : '标记已掌握';
       $('#dt-delete').setAttribute('data-id', id);
       $('#dt-redo').setAttribute('data-id', id);
       $('#dt-master').setAttribute('data-id', id);
@@ -595,7 +595,7 @@
     }).then(function () {
       closeSheet('sheet-photo');
       S.photoImage = null;
-      toast('已录入错题本 ✅');
+      toast('已录入错题本');
       return refresh();
     }).catch(function (e) {
       toast(e.message || '保存失败');

@@ -198,16 +198,16 @@ async function startRecording() {
 
   isRecording = true;
   elVoiceBtn.classList.add("recording");
-  elVoiceBtn.textContent = "⏹️";
+  elVoiceBtn.innerHTML = '<svg class="ic" viewBox="0 0 24 24"><use href="#i-stop"/></svg>';
 
   if (initSpeechRecognition()) {
     try {
       recognition.start();
     } catch (e) {
-      showVoiceStatus("🎤 正在录音...（语音转文字不可用，但录音会保存）");
+      showVoiceStatus("正在录音...（语音转文字不可用，但录音会保存）");
     }
   } else {
-    showVoiceStatus("🎤 正在录音...（浏览器不支持实时转文字，但录音会保存）");
+    showVoiceStatus("正在录音...（浏览器不支持实时转文字，但录音会保存）");
   }
 }
 
@@ -215,7 +215,7 @@ async function stopRecording() {
   if (!isRecording) return;
   isRecording = false;
   elVoiceBtn.classList.remove("recording");
-  elVoiceBtn.textContent = "🎤";
+  elVoiceBtn.innerHTML = '<svg class="ic" viewBox="0 0 24 24"><use href="#i-mic"/></svg>';
   if (recordTimerHandle) {
     clearInterval(recordTimerHandle);
     recordTimerHandle = null;

@@ -16,48 +16,49 @@
 <script defer src="/vendor/marked/marked.min.js"></script>
 <script defer src="/js/pwa.js"></script>
 <style>
-.container { width: 100%; max-width: 1160px; margin: 0 auto; padding: 24px 20px 48px; }
-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; gap: 12px; flex-wrap: wrap; }
-h1 { font-size: 21px; font-weight: 650; letter-spacing: -0.02em; margin: 0; }
-h2 { font-size: 15px; font-weight: 650; margin: 20px 0 10px; }
-.back-link {
-  display: inline-flex; align-items: center; height: 30px; padding: 0 11px; border-radius: var(--r-sm);
-  border: 1px solid var(--line); background: var(--surface); color: var(--text-2);
-  text-decoration: none; font-size: 12.5px; font-weight: 500;
-}
-.back-link:hover { background: var(--surface-3); color: var(--text); text-decoration: none; }
+.container { width: 100%; max-width: 1180px; margin: 0 auto; padding: 24px 22px 56px; }
+header.page-head { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 20px; gap: 12px; flex-wrap: wrap; }
+h1 { font-size: 22px; font-weight: 680; letter-spacing: -0.025em; margin: 0; }
+.subtitle { color: var(--text-2); font-size: 13px; margin: 5px 0 0; }
+h2 { font-size: 14.5px; font-weight: 650; margin: 20px 0 10px; letter-spacing: -0.015em; }
 
 .role-tabs { display: flex; gap: 6px; margin-bottom: 18px; flex-wrap: wrap; }
 .role-tab {
-  height: 32px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 999px; font-size: 13px;
-  font-weight: 500; cursor: pointer; background: var(--surface); color: var(--text-2); transition: all 0.15s;
+  display: inline-flex; align-items: center;
+  height: 33px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px;
+  font-weight: 500; cursor: pointer; background: var(--surface); color: var(--text-2); box-shadow: var(--shadow-xs);
+  transition: all 0.15s var(--ease);
 }
-.role-tab:hover { background: var(--surface-3); color: var(--text); }
-.role-tab.active { background: var(--cta); color: var(--cta-contrast); border-color: transparent; font-weight: 600; }
+.role-tab:hover { background: var(--surface-2); border-color: var(--line-strong); color: var(--text); }
+.role-tab.active { background: var(--cta); color: var(--cta-contrast); border-color: transparent; box-shadow: var(--shadow-cta); font-weight: 600; }
 .role-tab .count { font-size: 11px; opacity: 0.72; margin-left: 4px; }
 
 .action-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
 .btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
   height: 34px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--r-sm);
   font-size: 13px; font-weight: 550; cursor: pointer; font-family: inherit;
-  background: var(--surface); color: var(--text); transition: background 0.15s;
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow-xs);
+  transition: background 0.15s var(--ease), border-color 0.15s var(--ease), transform 0.12s var(--ease);
 }
-.btn-primary { background: var(--cta); color: var(--cta-contrast); border-color: transparent; font-weight: 600; }
+.btn:active { transform: scale(.97); }
+.btn-primary { background: var(--cta); color: var(--cta-contrast); border-color: transparent; font-weight: 600; box-shadow: var(--shadow-cta); }
 .btn-primary:hover { background: var(--cta-hover); }
 .btn-secondary { background: var(--surface); color: var(--text); }
-.btn-secondary:hover { background: var(--surface-3); }
+.btn-secondary:hover { background: var(--surface-2); border-color: rgba(15, 23, 42, 0.22); }
 .btn-sm { height: 28px; padding: 0 10px; font-size: 12px; border-radius: 6px; }
-.btn-activate { background: var(--ok); color: #fff; border-color: transparent; }
+.btn-activate { background: var(--ok); color: var(--cta-contrast); border-color: transparent; }
 .btn-activate:hover { filter: brightness(1.06); }
 .btn-activate:disabled { opacity: .45; cursor: not-allowed; }
-.btn-danger { background: var(--surface); color: var(--danger); border-color: rgba(220,38,38,0.28); }
+.btn-danger { background: var(--surface); color: var(--danger); border-color: var(--danger-border); }
 .btn-danger:hover { background: var(--danger-soft); border-color: var(--danger); }
 
-.prompt-list { display: flex; flex-direction: column; gap: 10px; }
+.prompt-list { display: flex; flex-direction: column; gap: 11px; }
 .prompt-card {
-  background: var(--surface); border-radius: var(--r-lg); padding: 16px 18px; box-shadow: var(--shadow-panel);
-  border-left: 3px solid transparent; transition: border-color 0.2s;
+  background: var(--surface); border-radius: var(--r-panel); padding: 17px 20px; box-shadow: var(--shadow-panel);
+  border-left: 3px solid transparent; transition: border-color 0.2s var(--ease), box-shadow 0.16s var(--ease);
 }
+.prompt-card:hover { box-shadow: var(--shadow-card-hover); }
 .prompt-card.active { border-left-color: var(--ok); }
 .prompt-card-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; }
 .prompt-card-title { display: flex; align-items: center; gap: 8px; }
@@ -114,7 +115,7 @@ h2 { font-size: 15px; font-weight: 650; margin: 20px 0 10px; }
   background: transparent; color: var(--text-2); transition: all 0.15s; min-width: 26px;
 }
 .md-btn:hover { background: var(--surface-3); color: var(--text); }
-.md-btn.active { background: var(--cta); color: #fff; }
+.md-btn.active { background: var(--cta); color: var(--cta-contrast); }
 .md-mode-tabs { display: flex; gap: 2px; margin-left: auto; }
 .md-mode-tabs .md-btn { font-weight: 600; }
 
@@ -138,17 +139,17 @@ h2 { font-size: 15px; font-weight: 650; margin: 20px 0 10px; }
 .md-preview-pane p { margin: 0.4rem 0; }
 .md-preview-pane ul, .md-preview-pane ol { margin: 0.4rem 0; padding-left: 1.5rem; }
 .md-preview-pane li { margin: 0.2rem 0; }
-.md-preview-pane code { background: #f0f0f3; padding: 1px 4px; border-radius: 3px; font-size: 12px; }
-.md-preview-pane pre { background: #f8f8fa; border-radius: 6px; padding: 0.75rem; overflow-x: auto; margin: 0.5rem 0; }
+.md-preview-pane code { background: var(--surface-3); padding: 1px 5px; border-radius: 4px; font-size: 12px; font-family: var(--font-mono); }
+.md-preview-pane pre { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 0.75rem; overflow-x: auto; margin: 0.5rem 0; }
 .md-preview-pane pre code { background: none; padding: 0; }
 .md-preview-pane strong { font-weight: 700; }
 .md-preview-pane em { font-style: italic; }
-.md-preview-pane blockquote { border-left: 3px solid #4b3fe3; padding-left: 12px; color: #6b6b80; margin: 0.5rem 0; }
+.md-preview-pane blockquote { border-left: 3px solid var(--accent); padding-left: 12px; color: var(--text-2); margin: 0.5rem 0; }
 
 /* Full content view (markdown rendered) */
 .full-content {
-  background: #f8f8fa; border-radius: 8px; padding: 1rem 1.25rem; font-size: 13px; line-height: 1.7;
-  border: 1px solid #eee; word-break: break-word;
+  background: var(--surface-2); border-radius: var(--r-md); padding: 1rem 1.25rem; font-size: 13px; line-height: 1.7;
+  border: 1px solid var(--line); word-break: break-word;
 }
 .full-content h1, .full-content h2, .full-content h3 { margin: 0.75rem 0 0.5rem; }
 .full-content h1 { font-size: 1.3rem; }
@@ -157,25 +158,26 @@ h2 { font-size: 15px; font-weight: 650; margin: 20px 0 10px; }
 .full-content p { margin: 0.4rem 0; }
 .full-content ul, .full-content ol { margin: 0.4rem 0; padding-left: 1.5rem; }
 .full-content li { margin: 0.2rem 0; }
-.full-content code { background: #e8e8ee; padding: 1px 4px; border-radius: 3px; font-size: 12px; }
-.full-content pre { background: #fff; border-radius: 6px; padding: 0.75rem; overflow-x: auto; margin: 0.5rem 0; }
+.full-content code { background: var(--surface-3); padding: 1px 5px; border-radius: 4px; font-size: 12px; font-family: var(--font-mono); }
+.full-content pre { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 0.75rem; overflow-x: auto; margin: 0.5rem 0; }
 .full-content pre code { background: none; padding: 0; }
 .full-content strong { font-weight: 700; }
-.full-content blockquote { border-left: 3px solid #4b3fe3; padding-left: 12px; color: #6b6b80; margin: 0.5rem 0; }
+.full-content blockquote { border-left: 3px solid var(--accent); padding-left: 12px; color: var(--text-2); margin: 0.5rem 0; }
 
 /* Empty & loading */
-.empty { text-align: center; padding: 3rem; color: #6b6b80; }
-.loading { text-align: center; padding: 2rem; color: #6b6b80; }
+.empty { text-align: center; padding: 3rem; color: var(--text-3); }
+.loading { text-align: center; padding: 2rem; color: var(--text-3); }
 
 /* Toast */
 .toast {
   position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
-  background: #1a1a2e; color: #fff; padding: 10px 20px; border-radius: 8px; font-size: 13px;
-  z-index: 2000; opacity: 0; transition: opacity 0.3s;
+  background: var(--cta); color: var(--cta-contrast); padding: 10px 20px; border-radius: 999px; font-size: 13px;
+  box-shadow: var(--shadow-dock);
+  z-index: 2000; opacity: 0; transition: opacity 0.25s var(--ease);
 }
 .toast.show { opacity: 1; }
-.toast.error { background: #c4341a; }
-.toast.success { background: #0a7c43; }
+.toast.error { background: var(--danger); }
+.toast.success { background: var(--ok); }
 
 /* ========== Mobile responsive ========== */
 @media (max-width: 768px) {
@@ -204,7 +206,7 @@ h2 { font-size: 15px; font-weight: 650; margin: 20px 0 10px; }
   /* Markdown editor: no split on mobile, stack vertically */
   .md-editor-body.mode-split { flex-direction: column; }
   .md-editor-body.mode-split .md-edit-pane { width: 100%; }
-  .md-editor-body.mode-split .md-preview-pane { width: 100%; border-top: 1px solid #eee; max-height: 250px; }
+  .md-editor-body.mode-split .md-preview-pane { width: 100%; border-top: 1px solid var(--line); max-height: 250px; }
   .md-editor-body { min-height: 200px; }
   .md-textarea { min-height: 200px; font-size: 13px; }
   .md-preview-pane { font-size: 12px; }
@@ -231,15 +233,31 @@ h2 { font-size: 15px; font-weight: 650; margin: 20px 0 10px; }
 </style>
 </head>
 <body data-acl-page="admin.prompts">
+<header class="studio-topbar">
+  <div class="studio-topbar-left">
+    <a class="studio-brand" href="/" title="回到做题台">
+      <span class="studio-brand-mark">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z"/></svg>
+      </span>
+      <span class="studio-brand-name">小学AI做题助手</span>
+    </a>
+  </div>
+  <nav class="studio-seg-nav" aria-label="管理导航">
+    <a class="studio-seg-pill" data-acl="admin.settings" href="/settings.html">模型配置</a>
+    <a class="studio-seg-pill active" data-acl="admin.prompts" href="/prompts.html">Prompt 管理</a>
+    <a class="studio-seg-pill" data-acl="admin.accounts" href="/accounts.html">账号管理</a>
+    <a class="studio-seg-pill" data-acl="admin.eval" href="/eval.html">AI 评估</a>
+    <a class="studio-seg-pill" data-acl="admin.student_eval" href="/student-eval.html">学生评估</a>
+  </nav>
+  <div class="studio-topbar-right topbar-actions">
+    <a class="studio-back" href="/index.html">返回做题台</a>
+  </div>
+</header>
 <div class="container">
-  <header>
+  <header class="page-head">
     <div>
-      <h1>xsolve Prompt 版本管理</h1>
-      <p style="color:#6b6b80;font-size:13px;margin-top:4px;">各角色系统提示词的版本控制 · 在线编辑 · 激活切换</p>
-    </div>
-    <div style="display:flex;gap:1rem;align-items:center;">
-      <a class="back-link" href="/eval.html">评估面板</a>
-      <a class="back-link" href="/index.html">← 返回主应用</a>
+      <h1>Prompt 版本管理</h1>
+      <p class="subtitle">各角色系统提示词的版本控制 · 在线编辑 · 激活切换</p>
     </div>
   </header>
 
@@ -343,11 +361,11 @@ const ROLE_LABELS = {
 };
 
 const ROLE_COLORS = {
-  student: '#4b3fe3',
-  parent: '#e8704a',
-  judge: '#27d2bf',
-  vision_ocr: '#efaa17',
-  vision_scratch: '#0a7c43',
+  student: 'var(--accent)',
+  parent: 'var(--warn)',
+  judge: 'var(--ok)',
+  vision_ocr: 'var(--purple)',
+  vision_scratch: 'var(--cta)',
 };
 
 let currentRole = '';
@@ -363,7 +381,7 @@ function fmtTime(ts) {
 // ========== Markdown rendering ==========
 
 function renderMarkdown(text) {
-  if (!text) return '<span style="color:#8b8b9a">(空)</span>';
+  if (!text) return '<span style="color:var(--text-3)">(空)</span>';
   if (typeof marked === 'undefined') return escapeHtml(text);
   try {
     const html = marked.parse(text, { breaks: true });
@@ -497,7 +515,7 @@ function renderPromptList() {
   for (const [role, prompts] of Object.entries(grouped)) {
     prompts.sort((a, b) => b.version - a.version);
     const label = ROLE_LABELS[role] || role;
-    const color = ROLE_COLORS[role] || '#4b3fe3';
+    const color = ROLE_COLORS[role] || 'var(--accent)';
     html += `<h2 style="color:${color};border-bottom:2px solid ${color};padding-bottom:0.3rem;display:inline-block;">${label} (${role})</h2>`;
     html += '<div class="prompt-list" style="margin-bottom:1.5rem;">';
     for (const p of prompts) {
@@ -507,7 +525,7 @@ function renderPromptList() {
             <div class="prompt-card-title">
               <span class="version-badge">v${p.version}</span>
               ${p.is_active ? '<span class="active-badge">● 活跃</span>' : ''}
-              <span style="font-size:12px;color:#8b8b9a;">${p.content_length} 字符</span>
+              <span style="font-size:12px;color:var(--text-3);">${p.content_length} 字符</span>
             </div>
             <div class="prompt-card-actions">
               <button class="btn btn-sm btn-secondary" onclick="viewPrompt('${p.id}')">查看</button>
@@ -547,7 +565,7 @@ async function viewPrompt(id) {
   const resp = await fetch(`/api/prompts/${id}`);
   const p = await resp.json();
   const label = ROLE_LABELS[p.role] || p.role;
-  const color = ROLE_COLORS[p.role] || '#4b3fe3';
+  const color = ROLE_COLORS[p.role] || 'var(--accent)';
 
   document.getElementById('viewTitle').innerHTML = `
     <span style="color:${color}">${label}</span>
@@ -561,7 +579,7 @@ async function viewPrompt(id) {
       <div class="full-content" id="viewContent">${renderMarkdown(p.content)}</div>
     </div>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-top:0.75rem;">
-      <span style="font-size:12px;color:#8b8b9a;">创建于 ${fmtTime(p.created_at)}</span>
+      <span style="font-size:12px;color:var(--text-3);">创建于 ${fmtTime(p.created_at)}</span>
       <div style="display:flex;gap:0.5rem;">
         <button class="btn btn-sm btn-secondary" onclick="copyToCreate('${p.id}')">复制为新版</button>
         ${!p.is_active ? `<button class="btn btn-sm btn-activate" onclick="activatePrompt('${p.id}')">激活此版本</button>` : ''}
