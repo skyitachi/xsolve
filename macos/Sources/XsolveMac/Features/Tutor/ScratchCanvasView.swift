@@ -52,8 +52,12 @@ struct ScratchCanvasView: View {
                             .font(.system(size: 11.5))
                     }
                     .foregroundStyle(Color.textTertiary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color.surface.opacity(0.76), in: Capsule())
+                    .overlay(Capsule().stroke(Color.hairlineSubtle, lineWidth: 1))
+                    .padding(.leading, 12)
+                    .padding(.top, 10)
                     .allowsHitTesting(false)
                 }
             }
@@ -143,7 +147,7 @@ struct ScratchFloatingDock: View {
 
     var body: some View {
         let dotSize: CGFloat = compact ? 13 : 15
-        HStack(spacing: compact ? 3 : 5) {
+        HStack(spacing: compact ? 2 : 5) {
             dockButton(
                 title: compact ? nil : "画笔",
                 icon: "pencil.tip",
@@ -220,9 +224,17 @@ struct ScratchFloatingDock: View {
                             .lineLimit(1)
                     }
                     .foregroundStyle(.white)
-                    .padding(.horizontal, compact ? 9 : 11)
+                    .padding(.horizontal, compact ? 7.5 : 11)
                     .padding(.vertical, 5)
-                    .background(Capsule().fill(Color.brand))
+                    .background(
+                        Capsule()
+                            .fill(Color.brand)
+                            .shadow(color: Color.brand.opacity(0.26), radius: 3, x: 0, y: 1)
+                    )
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(Color.white.opacity(0.20), lineWidth: 1)
+                    )
                 }
                 .buttonStyle(.plain)
                 .fixedSize()
@@ -242,16 +254,16 @@ struct ScratchFloatingDock: View {
                 )
             }
         }
-        .padding(.horizontal, compact ? 7 : 9)
+        .padding(.horizontal, compact ? 5.5 : 9)
         .padding(.vertical, 5)
         .background(
             Capsule()
                 .fill(Color.dockBG)
-                .shadow(color: Color.black.opacity(0.22), radius: 10, x: 0, y: 4)
+                .shadow(color: Color(hex: 0x0F172A, alpha: 0.24), radius: 10, x: 0, y: 4)
         )
         .overlay(
             Capsule()
-                .stroke(Color.white.opacity(0.14), lineWidth: 1)
+                .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
         )
         // 快捷键保持与原 ScratchToolPicker 一致（⌘1/⌘2/⌥⌘Z/⇧⌘K，不抢裸字母）
         .background {
@@ -293,7 +305,7 @@ struct ScratchFloatingDock: View {
                 }
             }
             .foregroundStyle(active ? Color.white : Color.white.opacity(0.82))
-            .padding(.horizontal, title == nil ? 7 : 9)
+            .padding(.horizontal, title == nil ? (compact ? 5.5 : 7) : (compact ? 6.5 : 9))
             .padding(.vertical, 5)
             .background(
                 Capsule().fill(active ? Color.white.opacity(0.20) : Color.clear)

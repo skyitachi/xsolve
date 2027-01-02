@@ -32,10 +32,10 @@ struct AccountsView: View {
                 }
                 .padding(12)
                 .background(Color.surface)
-                Divider()
+                .overlay(alignment: .bottom) { Rectangle().fill(Color.hairline).frame(height: 1) }
             }
             if let m = message {
-                Text(m).font(.footnote).foregroundStyle(.secondary).padding(6)
+                Text(m).font(.footnote).foregroundStyle(Color.textSecondary).padding(6)
             }
 
             Table(users) {
@@ -43,9 +43,12 @@ struct AccountsView: View {
                 TableColumn("昵称") { Text($0.display_name ?? "—") }.width(110)
                 TableColumn("角色") { Text(roleText($0)) }.width(80)
                 TableColumn("状态") { row in
-                    if row.status == "disabled" { Text("已停用").foregroundStyle(.red) }
-                    else { Text("正常").foregroundStyle(.green) }
-                }.width(60)
+                    if row.status == "disabled" {
+                        SoftTag(text: "已停用", color: .semanticDanger)
+                    } else {
+                        SoftTag(text: "正常", color: .semanticOk)
+                    }
+                }.width(68)
                 TableColumn("会话") { Text("\($0.session_count ?? 0)") }.width(50)
                 TableColumn("作答") { Text("\($0.attempt_count ?? 0)") }.width(50)
                 TableColumn("正确") { Text("\($0.correct_count ?? 0)") }.width(50)

@@ -86,7 +86,7 @@ struct MyChildrenView: View {
             let r = try await api.requestOK("POST", "api/family/bind", body: ["code": bindCodeInput.uppercased()])
             bindOutput = r["already_bound"]?.boolValue == true
                 ? "该孩子已经绑定过了（绑定码已核销）"
-                : "绑定成功 ✅"
+                : "绑定成功"
             bindCodeInput = ""
             if let me = try? await api.me() { model.user = me }
             await load()
@@ -111,16 +111,20 @@ private struct ChildCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Image(systemName: "person.crop.circle.fill")
-                    .font(.system(size: 34))
+            HStack(spacing: 12) {
+                let initial = String((child.display_name ?? child.username).prefix(1)).uppercased()
+                Text(initial)
+                    .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(Color.brand)
+                    .frame(width: 36, height: 36)
+                    .background(Color.brandSoft, in: Circle())
+                    .overlay(Circle().stroke(Color.brandBorder, lineWidth: 1))
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(child.display_name ?? child.username).font(.headline)
+                        Text(child.display_name ?? child.username).font(.headline).foregroundStyle(Color.inkPrimary)
                         if let r = child.relation { Tag(r) }
                     }
-                    Text(child.username).font(.caption).foregroundStyle(.secondary)
+                    Text(child.username).font(.caption).foregroundStyle(Color.textTertiary)
                 }
                 Spacer()
                 if let s = child.stats {
@@ -131,9 +135,13 @@ private struct ChildCard: View {
                         MiniStat("平均掌握", s.avg_mastery.map { "\($0)%" } ?? "—")
                         if let lv = s.level { Tag(lv) }
                     }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(Color.surfaceSubtle, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.hairlineSubtle, lineWidth: 1))
                 }
                 Button("解绑", role: .destructive) { Task { await onUnbind() } }
-                    .controlSize(.small)
+                    .buttonStyle(.studioSecondaryCompact)
             }
 
             HStack {
@@ -143,7 +151,7 @@ private struct ChildCard: View {
                 } label: {
                     Label(showSessions ? "收起会话" : "查看学习会话", systemImage: "list.bullet.rectangle")
                 }
-                .controlSize(.small)
+                .buttonStyle(.studioSecondaryCompact)
 
                 Button { Task { await genBindCode() } } label: {
                     Label("生成绑定码（给另一位家长）", systemImage: "link")

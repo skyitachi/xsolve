@@ -176,31 +176,30 @@ struct DeleteConfirmDialog: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("🗑️ 确认删除题目？").font(.headline)
-            Text("删除后无法恢复，确定要删除这道题吗？").font(.footnote).foregroundStyle(.secondary)
+            Label("确认删除题目？", systemImage: "trash")
+                .font(.headline)
+                .foregroundStyle(Color.semanticDanger)
+            Text("删除后无法恢复，确定要删除这道题吗？").font(.footnote).foregroundStyle(Color.textSecondary)
 
             VStack(alignment: .leading, spacing: 8) {
-                Text(problem.topic ?? "未分类")
-                    .font(.caption)
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(Color.red.opacity(0.12))
-                    .clipShape(Capsule())
-                    .foregroundStyle(.red)
+                SoftTag(text: problem.topic ?? "未分类", color: .semanticDanger)
                 Text(problem.text ?? "")
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Color.inkPrimary)
                     .lineLimit(4)
-                    .padding(10)
-                    .background(Color.red.opacity(0.05))
-                    .cornerRadius(8)
+                    .padding(11)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.semanticDangerSoft, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(Color.semanticDangerBorder, lineWidth: 1))
             }
 
             HStack {
                 Button("取消") { Task { await state.cancelDelete() } }
+                    .buttonStyle(.studioSecondaryCompact)
                 Spacer()
                 Button("确认删除") { Task { await state.acceptDelete() } }
                     .keyboardShortcut(.defaultAction)
-                    .tint(.red)
+                    .tint(Color.semanticDanger)
             }
         }
         .padding(18)

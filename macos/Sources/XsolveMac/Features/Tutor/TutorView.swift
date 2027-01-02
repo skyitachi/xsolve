@@ -41,25 +41,13 @@ struct TutorView: View {
                   collapseRight: hideTutor) {
             VStack(spacing: 10) {
                 ProblemPanel(state: state, workPanelHidden: $workPanelHidden)
-                    .background(Color.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(Color.hairline, lineWidth: 1)
-                    )
-                    .shadow(color: Color.black.opacity(0.03), radius: 3, y: 1)
+                    .studioPanel()
 
                 if includeWorkPanel && !workPanelHidden {
                     WorkPanel(state: state,
                               onHide: { workPanelHidden = true },
                               onEnterFocus: { enterWorkFocus() })
-                        .background(Color.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .stroke(Color.hairline, lineWidth: 1)
-                        )
-                        .shadow(color: Color.black.opacity(0.03), radius: 3, y: 1)
+                        .studioPanel()
                 }
             }
             .padding(.leading, 10)
@@ -68,13 +56,7 @@ struct TutorView: View {
             .padding(.vertical, 10)
         } right: {
             ChatPanel(state: state)
-                .background(Color.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(Color.hairline, lineWidth: 1)
-                )
-                .shadow(color: Color.black.opacity(0.03), radius: 3, y: 1)
+                .studioPanel()
                 .padding(.trailing, 10)
                 .padding(.vertical, 10)
                 // 专注模式：AI 助教整块隐藏，蒙层底下只留题目。
@@ -333,7 +315,7 @@ struct ProblemPanel: View {
                 } label: {
                     Label("拍照识题", systemImage: "camera")
                 }
-                .buttonStyle(.studioSecondaryCompact)
+                .buttonStyle(.softAccentCompact)
                 .help("调用 Continuity Camera 拍摄题目")
 
                 Button {
@@ -353,11 +335,11 @@ struct ProblemPanel: View {
                 .help("手动录入题目文本")
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 8)
+            .padding(.vertical, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.surfaceSubtle)
             .overlay(alignment: .top) {
-                Rectangle().fill(Color.hairline).frame(height: 1)
+                Rectangle().fill(Color.hairlineSubtle).frame(height: 1)
             }
         }
         // 整块题目区都能接图
@@ -601,42 +583,45 @@ struct WorkPanel: View {
                     }
                 }
 
-                // 整合式答案输入条（对齐 Web 端 .answer-row，320pt 窄栏无右裁切）
+                // 整合式答案输入条（对齐 Web 端 .answer-input-group，320pt 窄栏无右裁切）
                 HStack(spacing: 8) {
                     Text("答案")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Color.textSecondary)
                         .fixedSize()
 
-                    TextField("在这里输入最终答案…", text: $state.answerDraft)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 13))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(Color.surfaceSubtle)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .stroke(Color.hairlineStrong, lineWidth: 1)
-                        )
-                        .onSubmit { Task { await submitCurrentAnswer() } }
+                    HStack(spacing: 6) {
+                        TextField("在这里输入最终答案…", text: $state.answerDraft)
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 13))
+                            .padding(.leading, 8)
+                            .padding(.vertical, 5)
+                            .onSubmit { Task { await submitCurrentAnswer() } }
 
-                    Button {
-                        Task { await submitCurrentAnswer() }
-                    } label: {
-                        Label("提交", systemImage: "checkmark")
+                        Button {
+                            Task { await submitCurrentAnswer() }
+                        } label: {
+                            Label("提交", systemImage: "checkmark")
+                        }
+                        .buttonStyle(.primaryInkCompact)
+                        .fixedSize()
+                        .disabled(state.answerDraft.trimmingCharacters(in: .whitespaces).isEmpty || state.turnInFlight)
                     }
-                    .buttonStyle(.primaryInkCompact)
-                    .fixedSize()
-                    .disabled(state.answerDraft.trimmingCharacters(in: .whitespaces).isEmpty || state.turnInFlight)
+                    .padding(3.5)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.surfaceSubtle)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(Color.hairlineStrong, lineWidth: 1)
+                    )
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 9)
                 .background(Color.surface)
                 .overlay(alignment: .bottom) {
-                    Rectangle().fill(Color.hairline).frame(height: 1)
+                    Rectangle().fill(Color.hairlineSubtle).frame(height: 1)
                 }
             }
 

@@ -132,12 +132,21 @@ struct WrongBookView: View {
                 .padding(10)
 
                 if let m = message {
-                    Text(m).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 12)
+                    Text(m).font(.footnote).foregroundStyle(Color.textSecondary).padding(.horizontal, 12)
                 }
                 if let d = dueTotal, status == "due", d > items.count {
-                    Text("今天还有 \(d) 道到期错题，先消化这批再来吧 💪")
-                        .font(.footnote).foregroundStyle(.orange)
-                        .padding(.horizontal, 12)
+                    HStack(spacing: 6) {
+                        Image(systemName: "clock")
+                            .font(.system(size: 11))
+                        Text("今天还有 \(d) 道到期错题，先消化这批再来")
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(Color.semanticWarn)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.semanticWarnSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Color.semanticWarnBorder, lineWidth: 1))
+                    .padding(.horizontal, 12)
                 }
 
                 Divider()
@@ -156,8 +165,11 @@ struct WrongBookView: View {
                 .listStyle(.plain)
                 .overlay {
                     if items.isEmpty {
-                        Text(status == "due" ? "今天没有到期的错题 🎉" : "暂无错题")
-                            .foregroundStyle(.secondary)
+                        EmptyHint(
+                            icon: status == "due" ? "checkmark.circle" : "book.closed",
+                            title: status == "due" ? "今天没有到期的错题" : "暂无错题",
+                            detail: status == "due" ? "今日复习任务已清空，继续保持。" : "做题答错会自动收录，也可拍照录入或从题库加入。"
+                        )
                     }
                 }
             }
@@ -223,9 +235,9 @@ struct WrongBookView: View {
     private var statsSummary: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let s = stats {
-                statLine("待复习", "\(s.pending ?? 0)", .orange)
-                statLine("今日到期", "\(s.due ?? 0)", .red)
-                statLine("已掌握", "\(s.mastered ?? 0)", .green)
+                statLine("待复习", "\(s.pending ?? 0)", .semanticWarn)
+                statLine("今日到期", "\(s.due ?? 0)", .semanticDanger)
+                statLine("已掌握", "\(s.mastered ?? 0)", .semanticOk)
                 if let next = s.next_due_at, (s.due ?? 0) == 0 {
                     Text("下次复习：\(fmtDate(next))").font(.caption).foregroundStyle(.secondary)
                 }
@@ -397,35 +409,35 @@ private struct WrongItemRow: View {
     let item: WrongItem
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                Text(item.topic ?? "未分类")
-                    .font(.caption.bold())
-                    .padding(.horizontal, 6).padding(.vertical, 1)
-                    .background(topicColor.opacity(0.15))
-                    .clipShape(Capsule())
+                SoftTag(text: item.topic ?? "未分类", color: topicColor)
                 if item.status == "mastered" {
-                    Text("✅ 已掌握").font(.caption2).foregroundStyle(.green)
+                    Label("已掌握", systemImage: "checkmark.circle.fill")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(Color.semanticOk)
                 } else if isDue {
-                    Text("⏰ 到期").font(.caption2).foregroundStyle(.red)
+                    Label("到期", systemImage: "clock.fill")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(Color.semanticDanger)
                 }
-                Text("Lv.\(item.level ?? 0)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                Text("Lv.\(item.level ?? 0)").font(.caption2.monospacedDigit()).foregroundStyle(Color.textTertiary)
                 if (item.wrong_count ?? 0) > 1 {
-                    Text("×\(item.wrong_count!)").font(.caption2).foregroundStyle(.red)
+                    Text("×\(item.wrong_count!)").font(.caption2.weight(.semibold)).foregroundStyle(Color.semanticDanger)
                 }
                 Spacer()
                 if let et = item.error_type, !et.isEmpty {
-                    Text(et).font(.caption2).foregroundStyle(.orange)
+                    Text(et).font(.caption2.weight(.medium)).foregroundStyle(Color.semanticWarn)
                 }
             }
             Text(item.text ?? "（题目已不存在）")
                 .font(.callout)
                 .lineLimit(2)
-                .foregroundStyle(item.problem_exists == false ? .secondary : .primary)
+                .foregroundStyle(item.problem_exists == false ? Color.textTertiary : Color.inkPrimary)
             HStack(spacing: 8) {
-                Text(sourceLabel).font(.caption2).foregroundStyle(.secondary)
+                Text(sourceLabel).font(.caption2).foregroundStyle(Color.textTertiary)
                 if let next = item.next_review_at {
-                    Text("下次 \(fmtDate(next))").font(.caption2).foregroundStyle(.secondary)
+                    Text("下次 \(fmtDate(next))").font(.caption2).foregroundStyle(Color.textTertiary)
                 }
             }
         }
@@ -437,14 +449,14 @@ private struct WrongItemRow: View {
     }
 
     private var topicColor: Color {
-        item.status == "mastered" ? .green : (isDue ? .red : .brand)
+        item.status == "mastered" ? .semanticOk : (isDue ? .semanticDanger : .brand)
     }
 
     private var sourceLabel: String {
         switch item.source {
-        case "auto": return "🔴 答错自动收"
-        case "manual": return "✍️ 手动加入"
-        case "photo": return "📷 拍照录入"
+        case "auto": return "答错自动收录"
+        case "manual": return "手动加入"
+        case "photo": return "拍照录入"
         default: return item.source ?? ""
         }
     }
@@ -479,65 +491,73 @@ struct WrongItemDetail: View {
 
                 // 状态与等级
                 HStack(spacing: 8) {
-                    Text(detail.problem?.topic ?? item.topic ?? "未分类")
-                        .font(.caption.bold())
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Color.brand.opacity(0.12)).clipShape(Capsule())
-                    Text(levelText).font(.caption)
-                    Text("复习 \(item.review_count ?? 0) 次").font(.caption).foregroundStyle(.secondary)
-                    Text("做错 \(item.wrong_count ?? 0) 次").font(.caption).foregroundStyle(.red)
+                    SoftTag(text: detail.problem?.topic ?? item.topic ?? "未分类")
+                    Text(levelText).font(.caption).foregroundStyle(Color.textSecondary)
+                    Text("复习 \(item.review_count ?? 0) 次").font(.caption).foregroundStyle(Color.textSecondary)
+                    Text("做错 \(item.wrong_count ?? 0) 次").font(.caption.weight(.medium)).foregroundStyle(Color.semanticDanger)
                     Spacer()
                     Button { Task { await onMaster(item.status != "mastered") } } label: {
-                        Text(item.status == "mastered" ? "↩︎ 取消已掌握" : "✔︎ 标记已掌握")
+                        Label(item.status == "mastered" ? "取消已掌握" : "标记已掌握",
+                              systemImage: item.status == "mastered" ? "arrow.uturn.backward" : "checkmark")
                     }
+                    .buttonStyle(.studioSecondaryCompact)
                 }
 
                 // 完整题面
                 if let p = detail.problem {
                     RichText(text: p.text ?? "")
-                        .padding(12)
-                        .background(Color.gray.opacity(0.06)).cornerRadius(10)
+                        .padding(13)
+                        .background(Color.surfaceSubtle, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.hairline, lineWidth: 1))
                     if let fig = p.figure, fig.type == "image" {
                         if let d = imageData, let img = ImageUtil.image(fromDataURL: d) {
                             ProblemFigureImage(image: img)
                         } else {
                             Button("查看题目原图") { Task { await loadImage() } }
+                                .buttonStyle(.studioSecondaryCompact)
                         }
                     } else if let fig = p.figure {
                         FigureView(figure: fig)
                     }
                 } else {
-                    Text("⚠️ 对应题目已从题库删除，仅剩错题记录").foregroundStyle(.secondary)
+                    Label("对应题目已从题库删除，仅剩错题记录", systemImage: "exclamationmark.triangle")
+                        .font(.footnote)
+                        .foregroundStyle(Color.textSecondary)
                 }
 
                 // 当时写错的答案
                 if let wa = detail.wrong_answer {
                     HStack {
-                        Text("当时写错：").font(.caption).foregroundStyle(.secondary)
-                        Text(wa.answer ?? "").font(.callout.bold()).foregroundStyle(.red)
-                        Text("（\(fmtDate(wa.at))）").font(.caption2).foregroundStyle(.secondary)
+                        Text("当时写错：").font(.caption.weight(.medium)).foregroundStyle(Color.semanticDanger)
+                        Text(wa.answer ?? "").font(.callout.bold()).foregroundStyle(Color.semanticDanger)
+                        Text("（\(fmtDate(wa.at))）").font(.caption2).foregroundStyle(Color.textTertiary)
                     }
-                    .padding(8)
-                    .background(Color.red.opacity(0.06)).cornerRadius(8)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.semanticDangerSoft, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(Color.semanticDangerBorder, lineWidth: 1))
                 }
 
                 // 复习流水
                 if let reviews = detail.reviews, !reviews.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("复习记录（只有「主动重做」推进等级）").font(.caption.bold())
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("复习记录（只有「主动重做」推进等级）").font(.caption.bold()).foregroundStyle(Color.textSecondary)
                         ForEach(Array(reviews.enumerated()), id: \.offset) { pair in
                             let r = pair.element
                             HStack(spacing: 8) {
-                                Text(r.correct ? "✅ 答对" : "❌ 答错").font(.caption)
+                                Label(r.correct ? "答对" : "答错",
+                                      systemImage: r.correct ? "checkmark.circle.fill" : "xmark.circle.fill")
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(r.correct ? Color.semanticOk : Color.semanticDanger)
                                 Text(r.from_book == true ? "主动重做" : "日常作答").font(.caption2)
-                                    .foregroundStyle(r.from_book == true ? Color.brand : Color.secondary)
-                                Text("→ Lv.\(r.level_after ?? 0)").font(.caption2.monospacedDigit())
+                                    .foregroundStyle(r.from_book == true ? Color.brand : Color.textSecondary)
+                                Text("→ Lv.\(r.level_after ?? 0)").font(.caption2.monospacedDigit()).foregroundStyle(Color.textSecondary)
                                 Spacer()
-                                Text(fmtDate(r.at)).font(.caption2).foregroundStyle(.secondary)
+                                Text(fmtDate(r.at)).font(.caption2).foregroundStyle(Color.textTertiary)
                             }
                         }
                     }
-                    .cardSurface(padding: 12, radius: 10)
+                    .cardSurface(padding: 13, radius: 11)
                 }
 
                 // 错因标注

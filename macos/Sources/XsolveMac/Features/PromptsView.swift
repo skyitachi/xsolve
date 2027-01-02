@@ -29,12 +29,9 @@ struct PromptsView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 6) {
-                                    Text("v\(v.version ?? 0)").font(.callout.bold())
+                                    Text("v\(v.version ?? 0)").font(.callout.bold()).foregroundStyle(Color.inkPrimary)
                                     if v.is_active == true {
-                                        Text("使用中").font(.caption2.bold())
-                                            .padding(.horizontal, 5).padding(.vertical, 1)
-                                            .background(Color.green.opacity(0.15)).clipShape(Capsule())
-                                            .foregroundStyle(.green)
+                                        SoftTag(text: "使用中", color: .semanticOk)
                                     }
                                 }
                                 let desc: String = {
@@ -82,22 +79,27 @@ struct PromptsView: View {
                             Spacer()
                             if f.is_active != true {
                                 Button("激活此版本") { Task { await activate(f) } }
+                                    .buttonStyle(.accentFilledCompact)
                                 Button("删除", role: .destructive) { Task { await delete(f) } }
+                                    .buttonStyle(.studioSecondaryCompact)
                             }
                         }
-                        .padding(12)
-                        Divider()
+                        .padding(14)
+                        .background(Color.surface)
+                        .overlay(alignment: .bottom) { Rectangle().fill(Color.hairline).frame(height: 1) }
                         ScrollView {
                             Text(f.content ?? "")
-                                .font(.system(size: 12, design: .monospaced))
+                                .font(.system(size: 12.5, design: .monospaced))
+                                .foregroundStyle(Color.inkPrimary)
                                 .textSelection(.enabled)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(12)
+                                .padding(16)
                         }
+                        .background(Color.surfaceSubtle)
                     }
                 } else {
-                    Text("选择左侧版本查看完整 Prompt").frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .foregroundStyle(.secondary)
+                    EmptyHint(icon: "doc.text", title: "选择左侧版本查看完整 Prompt")
+                        .background(Color.canvasBG)
                 }
             }
             .frame(minWidth: 420)
@@ -159,12 +161,14 @@ private struct NewPromptSheet: View {
                 .textFieldStyle(.roundedBorder)
             TextEditor(text: $content)
                 .font(.system(size: 12, design: .monospaced))
-                .padding(4)
-                .background(Color.gray.opacity(0.08)).cornerRadius(8)
-            if let e = errorText { Text(e).foregroundStyle(.red).font(.footnote) }
+                .padding(6)
+                .background(Color.surfaceSubtle, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(Color.hairlineStrong, lineWidth: 1))
+            if let e = errorText { Text(e).foregroundStyle(Color.semanticDanger).font(.footnote) }
             HStack {
                 Spacer()
                 Button("取消") { dismiss() }
+                    .buttonStyle(.studioSecondaryCompact)
                 Button("创建") {
                     Task {
                         do {
@@ -177,7 +181,7 @@ private struct NewPromptSheet: View {
                     }
                 }
                 .keyboardShortcut(.defaultAction)
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.primaryInkCompact)
                 .disabled(content.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }

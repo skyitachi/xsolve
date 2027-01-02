@@ -30,7 +30,8 @@ struct AccountDialog: View {
                     }
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.semanticWarnSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .background(Color.semanticWarnSoft, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(Color.semanticWarnBorder, lineWidth: 1))
                 }
 
                 // 家长：切换查看的孩子 + 邀请码 / 绑定码
@@ -143,9 +144,10 @@ struct AccountDialog: View {
                     .font(.system(size: 10))
                     .foregroundStyle(Color.textTertiary)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background(Color.surfaceSubtle, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6.5)
+            .background(Color.surfaceSubtle, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Color.hairlineSubtle, lineWidth: 1))
         }
         .buttonStyle(.plain)
         .foregroundStyle(Color.inkPrimary)
@@ -173,10 +175,10 @@ struct AccountDialog: View {
     private func changePw() async {
         do {
             let note = try await api.changePassword(old: oldPw, new: newPw)
-            pwMsg = "✅ \(note)"
+            pwMsg = "已修改：\(note)"
             oldPw = ""; newPw = ""
         } catch {
-            pwMsg = "❌ \(error.localizedDescription)"
+            pwMsg = "失败：\(error.localizedDescription)"
         }
     }
 }

@@ -11,17 +11,19 @@ struct ManualInputDialog: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("✏️ 手动输入题目").font(.headline)
-            Text("输入题目文本（公式可用 $...$ 包裹 LaTeX），或点 🎤 语音输入（同时保存录音），AI 会自动判断题型、生成答案和提示。")
-                .font(.footnote).foregroundStyle(.secondary)
+            Label("手动输入题目", systemImage: "square.and.pencil")
+                .font(.headline)
+                .foregroundStyle(Color.inkPrimary)
+            Text("输入题目文本（公式可用 $...$ 包裹 LaTeX），或点击右侧麦克风按钮语音输入（同时保存录音），AI 会自动判断题型、生成答案和提示。")
+                .font(.footnote).foregroundStyle(Color.textSecondary)
 
             HStack(alignment: .top, spacing: 8) {
                 TextEditor(text: $text)
                     .font(.body)
                     .frame(height: 130)
-                    .padding(4)
-                    .background(Color.gray.opacity(0.08))
-                    .cornerRadius(8)
+                    .padding(6)
+                    .background(Color.surfaceSubtle, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(Color.hairlineStrong, lineWidth: 1))
                 Button {
                     voice.toggle(text: text) { updated in
                         text = updated
@@ -29,7 +31,7 @@ struct ManualInputDialog: View {
                 } label: {
                     Image(systemName: voice.isRecording ? "stop.circle.fill" : "mic.circle")
                         .font(.system(size: 28))
-                        .foregroundStyle(voice.isRecording ? .red : Color.brand)
+                        .foregroundStyle(voice.isRecording ? Color.semanticDanger : Color.brand)
                 }
                 .buttonStyle(.plain)
                 .disabled(!voice.available)
@@ -126,7 +128,7 @@ final class VoiceInputModel: ObservableObject {
                 guard let self else { return }
                 guard ok else {
                     self.isError = true
-                    self.statusText = "❌ 麦克风权限被拒绝（系统设置 → 隐私与安全性 → 麦克风）"
+                    self.statusText = "麦克风权限被拒绝（系统设置 → 隐私与安全性 → 麦克风）"
                     return
                 }
                 self.beginRecording(onUpdate: onUpdate)
@@ -140,7 +142,7 @@ final class VoiceInputModel: ObservableObject {
         let fmt = input.outputFormat(forBus: 0)
         guard fmt.sampleRate > 0, fmt.channelCount > 0 else {
             isError = true
-            statusText = "❌ 没有可用的麦克风输入"
+            statusText = "没有可用的麦克风输入"
             return
         }
 
@@ -167,7 +169,7 @@ final class VoiceInputModel: ObservableObject {
             input.removeTap(onBus: 0)
             audioEngine = nil
             isError = true
-            statusText = "❌ 麦克风启动失败：\(error.localizedDescription)"
+            statusText = "麦克风启动失败：\(error.localizedDescription)"
             return
         }
 
@@ -242,7 +244,7 @@ final class VoiceInputModel: ObservableObject {
         if let url = fileURL { try? FileManager.default.removeItem(at: url) }
         fileURL = nil
         hasRecording = false
-        statusText = "🗑️ 已丢弃录音"
+        statusText = "已丢弃录音"
     }
 
     /// 取出录音的 base64（提交后即清空句柄，不删文件 —— 后端收到后由 turn 落库）

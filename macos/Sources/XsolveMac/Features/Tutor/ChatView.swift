@@ -156,20 +156,21 @@ struct ChatPanel: View {
                     .padding(.bottom, 7)
                 }
                 .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .fill(Color.surface)
-                        .shadow(color: Color.black.opacity(0.03), radius: 3, y: 1)
+                        .shadow(color: Color(hex: 0x0F172A, alpha: 0.045), radius: 6, y: 2)
+                        .shadow(color: Color(hex: 0x0F172A, alpha: 0.025), radius: 2, y: 1)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .stroke(Color.hairlineStrong, lineWidth: 1)
                 )
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .background(Color.surface)
+            .background(Color.chatLogBackground)
             .overlay(alignment: .top) {
-                Rectangle().fill(Color.hairline).frame(height: 1)
+                Rectangle().fill(Color.hairlineSubtle).frame(height: 1)
             }
         }
         .imageDrop(state: state, target: .answer)
@@ -193,7 +194,7 @@ struct AiStatusBadge: View {
         switch status.kind {
         case .idle: return .semanticOk
         case .thinking: return .semanticWarn
-        case .tool: return Color(hex: 0x7C3AED)
+        case .tool: return .semanticPurple
         case .streaming: return .brand
         case .done: return .semanticOk
         case .error: return .semanticDanger
@@ -205,7 +206,7 @@ struct AiStatusBadge: View {
         HStack(spacing: 5) {
             Circle().fill(color).frame(width: 6, height: 6)
             Text(status.text)
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(color)
             if status.kind == .thinking || status.kind == .tool || status.kind == .streaming {
                 Text("\(status.elapsed)s")
@@ -213,9 +214,10 @@ struct AiStatusBadge: View {
                     .foregroundStyle(Color.textSecondary)
             }
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 9)
         .padding(.vertical, 3)
-        .background(color.opacity(0.10), in: Capsule())
+        .background(color.opacity(0.09), in: Capsule())
+        .overlay(Capsule().strokeBorder(color.opacity(0.20), lineWidth: 1))
     }
 }
 
@@ -254,9 +256,10 @@ struct ChatEntryView: View {
             Text(text)
                 .font(.system(size: 11.5))
                 .foregroundStyle(Color.textTertiary)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 11)
                 .padding(.vertical, 4)
-                .background(Color.surfaceControl, in: Capsule())
+                .background(Color.surface, in: Capsule())
+                .overlay(Capsule().stroke(Color.hairline, lineWidth: 1))
                 .frame(maxWidth: .infinity, alignment: .center)
                 .multilineTextAlignment(.center)
         case .error(let text):

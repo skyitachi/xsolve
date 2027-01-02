@@ -30,30 +30,38 @@ struct ModelSettingsView: View {
                 Text("留空的字段回退到 .env；保存后立即生效（无需重启）。")
                     .font(.footnote).foregroundStyle(.secondary)
 
-                if let m = message { Text(m).foregroundStyle(.secondary).font(.footnote) }
+                if let m = message { Text(m).foregroundStyle(Color.textSecondary).font(.footnote) }
 
-                GroupBox("通用（Fallback）") {
+                settingsCard(title: "通用配置（Fallback）", icon: "globe") {
                     moduleFields(apiKey: $commonApiKey, baseUrl: $commonBaseUrl, model: .constant(""), showModel: false,
                                  effectiveKey: effective?.common?.apiKey, effectiveBase: effective?.common?.baseUrl, effectiveModel: nil,
                                  onTest: nil)
                 }
-                GroupBox("主对话（chat）") {
+                settingsCard(title: "主对话模型（chat）", icon: "bubble.left.and.bubble.right") {
                     moduleFields(apiKey: $chatApiKey, baseUrl: $chatBaseUrl, model: $chatModel, showModel: true,
                                  effectiveKey: effective?.chat?.apiKey, effectiveBase: effective?.chat?.baseUrl, effectiveModel: effective?.chat?.model,
                                  onTest: { await test("chat") })
                 }
-                GroupBox("视觉（vision）") {
+                settingsCard(title: "视觉模型（vision）", icon: "eye") {
                     moduleFields(apiKey: $visionApiKey, baseUrl: $visionBaseUrl, model: $visionModel, showModel: true,
                                  effectiveKey: effective?.vision?.apiKey, effectiveBase: effective?.vision?.baseUrl, effectiveModel: effective?.vision?.model,
                                  onTest: { await test("vision") })
                 }
-                GroupBox("Judge（评估）") {
+                settingsCard(title: "Judge 评估模型", icon: "chart.bar") {
                     moduleFields(apiKey: $judgeApiKey, baseUrl: $judgeBaseUrl, model: $judgeModel, showModel: true,
                                  effectiveKey: effective?.judge?.apiKey, effectiveBase: effective?.judge?.baseUrl, effectiveModel: effective?.judge?.model,
                                  onTest: { await test("judge") })
                 }
 
-                if let t = testMsg { Text(t).font(.footnote).foregroundStyle(.secondary) }
+                if let t = testMsg {
+                    Text(t)
+                        .font(.footnote)
+                        .foregroundStyle(t.hasPrefix("连接正常") ? Color.semanticOk : Color.textSecondary)
+                        .padding(11)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.hairline, lineWidth: 1))
+                }
 
                 HStack(spacing: 10) {
                     Button {
@@ -74,6 +82,26 @@ struct ModelSettingsView: View {
     }
 
     @ViewBuilder
+    private func settingsCard<Content: View>(title: String, icon: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(Color.brand)
+                    .frame(width: 24, height: 24)
+                    .background(Color.brandSoft, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).stroke(Color.brandBorder, lineWidth: 1))
+                Text(title)
+                    .font(.system(size: 14.5, weight: .semibold))
+                    .foregroundStyle(Color.inkPrimary)
+            }
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface(padding: 18)
+    }
+
+    @ViewBuilder
     private func moduleFields(apiKey: Binding<String>, baseUrl: Binding<String>, model: Binding<String>, showModel: Bool,
                               effectiveKey: SettingField?, effectiveBase: SettingField?, effectiveModel: SettingField?,
                               onTest: (() async -> Void)?) -> some View {
@@ -81,25 +109,27 @@ struct ModelSettingsView: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     labeledField("API Key", text: apiKey, placeholder: effectiveKey?.value ?? "（未设置）")
-                    Text(sourceNote(effectiveKey)).font(.caption2).foregroundStyle(.secondary)
+                    Text(sourceNote(effectiveKey)).font(.caption2).foregroundStyle(Color.textTertiary)
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     labeledField("Base URL", text: baseUrl, placeholder: effectiveBase?.value ?? "（默认）")
-                    Text(sourceNote(effectiveBase)).font(.caption2).foregroundStyle(.secondary)
+                    Text(sourceNote(effectiveBase)).font(.caption2).foregroundStyle(Color.textTertiary)
                 }
                 if showModel {
                     VStack(alignment: .leading, spacing: 4) {
                         labeledField("模型名", text: model, placeholder: effectiveModel?.value ?? "（未设置）")
-                        Text(sourceNote(effectiveModel)).font(.caption2).foregroundStyle(.secondary)
+                        Text(sourceNote(effectiveModel)).font(.caption2).foregroundStyle(Color.textTertiary)
                     }
                 }
                 if let t = onTest {
-                    Button("测试连接") { Task { await t() } }
-                        .controlSize(.small)
+                    Button { Task { await t() } } label: {
+                        Label("测试连接", systemImage: "waveform.path.ecg")
+                    }
+                    .buttonStyle(.studioSecondaryCompact)
                 }
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
     }
 
     private func labeledField(_ label: String, text: Binding<String>, placeholder: String) -> some View {
@@ -165,9 +195,9 @@ struct ModelSettingsView: View {
         }()
         do {
             let r: TestResp = try await api.request("POST", "api/settings/test", body: body)
-            testMsg = (r.ok == true ? "✅ " : "❌ ") + (r.message ?? "")
+            testMsg = (r.ok == true ? "连接正常：" : "连接失败：") + (r.message ?? "")
         } catch {
-            testMsg = "❌ \(error.localizedDescription)"
+            testMsg = "连接失败：\(error.localizedDescription)"
         }
     }
 }

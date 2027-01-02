@@ -293,11 +293,15 @@ struct MainTabView: View {
                         .foregroundStyle(.white)
                         .frame(width: 28, height: 28)
                         .background(
-                            LinearGradient(colors: [Color.inkPrimary, Color(hex: 0x334155)],
+                            LinearGradient(colors: [Color(hex: 0x1E293B), Color(hex: 0x0F172A)],
                                            startPoint: .topLeading, endPoint: .bottomTrailing),
                             in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                         )
-                        .shadow(color: Color.black.opacity(0.12), radius: 2, y: 1)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
+                        )
+                        .shadow(color: Color(hex: 0x0F172A, alpha: 0.18), radius: 3, y: 1)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("小学AI做题助手")
                             .font(.system(size: 13, weight: .semibold))
@@ -321,9 +325,10 @@ struct MainTabView: View {
                         let initial = String((model.user?.label ?? "账").prefix(1)).uppercased()
                         Text(initial)
                             .font(.system(size: 11.5, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Color.brand)
                             .frame(width: 26, height: 26)
-                            .background(Color.inkPrimary, in: Circle())
+                            .background(Color.brandSoft, in: Circle())
+                            .overlay(Circle().stroke(Color.brandBorder, lineWidth: 1))
                         VStack(alignment: .leading, spacing: 1) {
                             Text(model.user?.label ?? "账户")
                                 .font(.system(size: 12.5, weight: .semibold))
@@ -342,12 +347,12 @@ struct MainTabView: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 8)
                     .background(
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .fill(Color.surface)
-                            .shadow(color: Color.black.opacity(0.03), radius: 2, y: 1)
+                            .shadow(color: Color(hex: 0x0F172A, alpha: 0.04), radius: 3, y: 1)
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .stroke(Color.hairline, lineWidth: 1)
                     )
                 }
@@ -483,10 +488,11 @@ private struct GuestBadge: View {
             return h > 0 ? "剩余约 \(h) 小时" : "剩余约 \(Int(ms) / 60) 分钟"
         }()
         Label("游客试用中\(remaining.isEmpty ? "" : "（\(remaining)）")", systemImage: "person.crop.circle.badge.clock")
-            .font(.caption)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(Color.orange.opacity(0.15))
-            .clipShape(Capsule())
+            .font(.system(size: 11.5, weight: .medium))
+            .foregroundStyle(Color.semanticWarn)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 3.5)
+            .background(Color.semanticWarnSoft, in: Capsule())
+            .overlay(Capsule().stroke(Color.semanticWarnBorder, lineWidth: 1))
     }
 }

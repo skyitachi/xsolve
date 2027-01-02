@@ -25,8 +25,8 @@ struct EvalView: View {
                 .frame(width: 360)
             }
             .padding(12)
-
-            Divider()
+            .background(Color.surface)
+            .overlay(alignment: .bottom) { Rectangle().fill(Color.hairline).frame(height: 1) }
 
             switch tab {
             case .dashboard: EvalDashboardTab(role: role)
@@ -35,6 +35,7 @@ struct EvalView: View {
             case .students: EvalStudentsTab(role: role)
             }
         }
+        .background(Color.canvasBG)
     }
 }
 
@@ -49,34 +50,37 @@ private struct EvalDashboardTab: View {
         ScrollView {
             if let d = data {
                 VStack(alignment: .leading, spacing: 14) {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 10) {
-                        StatCard(title: "Turn 总数", value: "\(d.total_turns ?? 0)", color: .brand)
-                        StatCard(title: "已评估", value: "\(d.evaluated_turns ?? 0)", color: .purple)
-                        StatCard(title: "输入 Token", value: fmtToken(d.token_stats?.total_input_tokens), color: .secondary)
-                        StatCard(title: "输出 Token", value: fmtToken(d.token_stats?.total_output_tokens), color: .secondary)
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 12) {
+                        StatCard(title: "Turn 总数", value: "\(d.total_turns ?? 0)", color: .inkPrimary)
+                        StatCard(title: "已评估", value: "\(d.evaluated_turns ?? 0)", color: .semanticPurple)
+                        StatCard(title: "输入 Token", value: fmtToken(d.token_stats?.total_input_tokens), color: .textSecondary)
+                        StatCard(title: "输出 Token", value: fmtToken(d.token_stats?.total_output_tokens), color: .textSecondary)
                     }
 
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("LLM Judge 维度均分").font(.headline)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("LLM Judge 维度均分").font(.headline).foregroundStyle(Color.inkPrimary)
                         if let scores = d.llm_scores, !scores.isEmpty {
                             ForEach(scores) { s in
+                                let avg = s.avg_value ?? 0
+                                let barColor: Color = avg >= 4 ? .semanticOk : (avg >= 3 ? .semanticWarn : .semanticDanger)
                                 HStack {
-                                    Text(s.dimension).frame(width: 160, alignment: .leading)
+                                    Text(s.dimension).font(.system(size: 13)).foregroundStyle(Color.inkPrimary).frame(width: 160, alignment: .leading)
                                     GeometryReader { geo in
                                         ZStack(alignment: .leading) {
-                                            Capsule().fill(Color.gray.opacity(0.15))
-                                            Capsule().fill(Color.brand)
-                                                .frame(width: geo.size.width * CGFloat(min((s.avg_value ?? 0) / 5, 1)))
+                                            Capsule().fill(Color.surfaceControl)
+                                            Capsule().fill(barColor)
+                                                .frame(width: geo.size.width * CGFloat(min(avg / 5, 1)))
                                         }
-                                    }.frame(height: 10)
-                                    Text(String(format: "%.2f（%d 条）", s.avg_value ?? 0, s.count ?? 0))
+                                    }.frame(height: 8)
+                                    Text(String(format: "%.2f（%d 条）", avg, s.count ?? 0))
                                         .font(.caption.monospacedDigit())
+                                        .foregroundStyle(Color.textSecondary)
                                         .frame(width: 110, alignment: .trailing)
                                 }
                             }
                         } else { Text("暂无评分").foregroundStyle(Color.textSecondary) }
                     }
-                    .cardSurface(padding: 16)
+                    .cardSurface(padding: 18)
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text("最近 Turns").font(.headline)
